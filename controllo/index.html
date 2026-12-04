@@ -247,7 +247,7 @@
     <textarea id="finTesto" readonly aria-label="Messaggio da incollare in Claude"></textarea>
     <p class="ok" id="finOk" role="status"></p>
     <div class="righe">
-      <button class="btn-line" type="button" onclick="copiaMessaggio()">Copia di nuovo</button>
+      <button class="btn-line" type="button" id="finCopia" onclick="copiaMessaggio()">Copia di nuovo</button>
       <button class="btn-az" type="button" onclick="document.getElementById('finestra').close()">Chiudi</button>
     </div>
   </dialog>
@@ -267,6 +267,8 @@
   const FUSO = 'Europe/Rome';
   let DATI = null;
   let richiesta = 0;
+  let caricatoAlle = 0; // quando sono arrivati gli ultimi dati buoni (ms)
+  const VECCHI_DOPO = 3 * 60 * 1000; // dati piu' vecchi di 3 minuti: si ricaricano
   let AZIONI = [];   // i messaggi preparati dai bottoni del disegno attuale
 
   // ---------- utilità ----------
@@ -337,9 +339,11 @@
       if(!res.ok) throw new Error((d && (d.errore || d.message)) ? (d.errore || d.message) : 'risposta ' + res.status);
       if(!d || !Array.isArray(d.progetti)) throw new Error('risposta senza i dati attesi');
       DATI = d;
+      caricatoAlle = Date.now();
       mostraContenuto();
       disegna();
       setStatus(true, 'collegato');
+      return true;
     }catch(err){
       if(mia !== richiesta) return;
       // senza dati validi non si mostra niente. Un utente che non esiste da' un 404 senza CORS: il browser lo vede come errore di rete.
@@ -349,8 +353,20 @@
         mostraAccesso(rete ? 'Credenziali non valide, oppure n8n non raggiungibile.' : 'Errore: ' + err.message);
       }
       setStatus(false, 'errore: ' + err.message);
+      return false;
     }
   }
+
+  // Ricarica da sola: quando la scheda torna visibile e ogni 3 minuti mentre e' aperta.
+  // Non ridisegna mentre una finestra e' aperta o un modulo e' in invio.
+  function puoRicaricare(){
+    return DATI && sessionStorage.getItem(AUTH_KEY) && !document.hidden && !invioInCorso &&
+      !document.getElementById('finestra').open && !document.getElementById('finNuovo').open;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if(puoRicaricare() && Date.now() - caricatoAlle > 30 * 1000) carica();
+  });
+  setInterval(() => { if(puoRicaricare() && Date.now() - caricatoAlle >= VECCHI_DOPO - 5000) carica(); }, VECCHI_DOPO);
 
   // ---------- disegno ----------
   function avvisiLettura(){
@@ -527,6 +543,7 @@
     const cartella = p.cartella ? p.cartella.replace(/\/?$/, '/') + 'SCALETTA.md' : 'la scaletta del progetto';
     if(inRitardo(s)){
       return bottone('riprendi', 'Riprendi', registra({
+        chiave: 'passo|' + p.progetto + '|' + s.passo,
         titolo: 'Riprendi', dove: 'nella chat Brief di ' + p.progetto,
         testo: 'Dal Pannello · ' + p.progetto + ' · Riprendi\n' +
           'Passo: ' + s.passo + '\n' +
@@ -535,6 +552,7 @@
       }));
     }
     return bottone('', 'Vai avanti', registra({
+      chiave: 'passo|' + p.progetto + '|' + s.passo,
       titolo: 'Vai avanti', dove: 'nella chat Brief di ' + p.progetto,
       testo: 'Dal Pannello · ' + p.progetto + ' · Vai avanti\n' +
         'Passo: ' + s.passo + ' (' + (s.stato || 'senza stato') + (s.chiusura_prevista ? ', chiusura prevista ' + data(s.chiusura_prevista) : '') + ')\n' + righeNote(s) +
@@ -546,6 +564,7 @@
   function rigaManutenzione(p, rotti, io){
     const elenco = rotti.map(w => '"' + w.nome + '" (' + w.errori_24h + ' errori in 24 ore, ultima esecuzione ' + oraIt(w.ultima_esecuzione) + ', id ' + w.id + ')').join('; ');
     const i = registra({
+      chiave: 'manut|' + p.progetto,
       titolo: 'Manutenzione', dove: 'in una chat nuova', nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande.',
       testo: 'Pronto soccorso · ' + p.progetto + '\n' +
         'Cosa: ' + (rotti.length === 1 ? 'il workflow ' : 'i workflow ') + elenco + '.\n' +
@@ -556,16 +575,36 @@
     return '<div class="manut-riga"><span><b style="color:var(--danger)">Workflow con errori:</b> ' + esc(rotti.map(w => w.nome).join(', ')) + '</span>' + bottone('manut', 'Manutenzione', i) + '</div>';
   }
 
-  function apriAzione(i){
-    const a = AZIONI[i];
+  // Prima di dare il messaggio di un passo o di una manutenzione, se i dati sono vecchi si ricaricano
+  // e si ricontrolla: cosi' non si copia mai il messaggio di un passo gia' chiuso.
+  async function apriAzione(i){
+    let a = AZIONI[i];
     if(!a) return;
+    if(a.chiave && Date.now() - caricatoAlle > VECCHI_DOPO){
+      const chiave = a.chiave, titolo = a.titolo;
+      const ok = await carica();
+      if(!ok){ avvisoAzione('Dati non aggiornati', 'Non riesco a ricaricare i dati da n8n, quindi non so se questo passo è ancora aperto. Riprova tra poco.'); return; }
+      a = AZIONI.find(x => x.chiave === chiave && x.titolo === titolo);
+      if(!a){ avvisoAzione('Nel frattempo è cambiato', 'Ho ricaricato i dati: questo passo non è più da fare (o il workflow non ha più errori). Il Pannello adesso è aggiornato.'); return; }
+    }
     document.getElementById('finTitolo').textContent = a.titolo;
     const passi = ['Copia il messaggio qui sotto.', 'Apri Claude e vai ' + a.dove + '.', 'Incollalo e invia.'];
     document.getElementById('finPassi').innerHTML = passi.map((t, k) => '<li' + (k === 0 ? ' id="finPrimo"' : '') + '>' + esc(t) + '</li>').join('') +
       (a.nota ? '<p class="ctit-sub" style="margin:8px 0 0">' + esc(a.nota) + '</p>' : '');
     document.getElementById('finTesto').value = a.testo;
+    document.getElementById('finTesto').style.display = '';
+    document.getElementById('finCopia').style.display = '';
     document.getElementById('finestra').showModal();
     copiaMessaggio();
+  }
+  function avvisoAzione(titolo, testo){
+    document.getElementById('finTitolo').textContent = titolo;
+    document.getElementById('finPassi').innerHTML = '<li>' + esc(testo) + '</li>';
+    document.getElementById('finTesto').value = '';
+    document.getElementById('finTesto').style.display = 'none';
+    document.getElementById('finCopia').style.display = 'none';
+    document.getElementById('finOk').textContent = '';
+    document.getElementById('finestra').showModal();
   }
   async function copiaMessaggio(){
     const t = document.getElementById('finTesto'), ok = document.getElementById('finOk'), primo = document.getElementById('finPrimo');
