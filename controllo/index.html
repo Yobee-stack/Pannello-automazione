@@ -149,6 +149,8 @@
   dialog.fin .campo{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;}
   dialog.fin .campo label{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);}
   dialog.fin .campo small{color:var(--muted);font-size:12.5px;}
+  dialog.fin input[type=file]{padding:8px 10px;font-size:14px;}
+  dialog.fin input[type=file]::file-selector-button{background:transparent;color:#fff;border:1px solid var(--border-strong);border-radius:999px;padding:6px 14px;margin-right:12px;font-family:var(--font);cursor:pointer;}
   dialog.fin input, dialog.fin select{background:var(--field);border:1px solid var(--border-strong);border-radius:12px;color:#fff;font-family:var(--font);font-size:15px;padding:9px 12px;}
   dialog.fin input:focus, dialog.fin select:focus, dialog.fin textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
   dialog.fin .err{color:var(--danger);font-weight:600;font-size:14px;min-height:1.2em;margin:4px 0 0;}
@@ -230,6 +232,7 @@
       <div class="campo"><label for="nBrief">Brief: cosa deve fare</label><textarea id="nBrief" maxlength="1900" required style="min-height:120px"></textarea><small>Scrivilo come lo diresti a voce: a chi serve e cosa deve fare.</small></div>
       <div class="campo"><label for="nGuida">Chi lo guida</label><select id="nGuida"><option>Alfonso</option><option>Marco</option></select></div>
       <div class="campo"><label for="nData">Entro quando</label><input id="nData" type="date"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
+      <div class="campo"><label for="nFile">Allega un PDF (se serve)</label><input id="nFile" type="file" accept="application/pdf,.pdf"><small>Per esempio l'handoff di un altro progetto. Solo PDF, fino a 5 MB. Finisce in Notion e Claude lo legge da lì.</small></div>
       <p class="err" id="nErr" role="alert"></p>
       <div class="righe">
         <button class="btn-line" type="button" onclick="document.getElementById('finNuovo').close()">Annulla</button>
@@ -578,6 +581,7 @@
     document.getElementById('nBrief').value = '';
     document.getElementById('nGuida').value = nomeUtente(DATI.utente);
     const d = document.getElementById('nData'); d.value = ''; d.min = oggiRoma();
+    document.getElementById('nFile').value = '';
     document.getElementById('nErr').textContent = '';
     document.getElementById('finNuovo').showModal();
     document.getElementById('nNome').focus();
@@ -595,10 +599,20 @@
     };
     if(corpo.progetto.length < 2){ err.textContent = 'Scrivi il nome del progetto.'; return; }
     if(corpo.brief.length < 10){ err.textContent = 'Scrivi il brief: almeno una frase.'; return; }
+    const file = document.getElementById('nFile').files[0] || null;
+    if(file && !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))){ err.textContent = 'L\'allegato deve essere un file PDF.'; return; }
+    if(file && file.size > 5 * 1024 * 1024){ err.textContent = 'Il PDF è troppo grande: massimo 5 MB. Allegalo direttamente nella chat di Claude.'; return; }
+    // FormData: i campi di testo piu' l'eventuale PDF. Il Content-Type (multipart con boundary) lo mette il browser.
+    const modulo = new FormData();
+    modulo.append('progetto', corpo.progetto);
+    modulo.append('brief', corpo.brief);
+    modulo.append('guida', corpo.guida);
+    modulo.append('consegna', corpo.consegna || '');
+    if(file) modulo.append('allegato', file, file.name);
     invioInCorso = true; btn.disabled = true; btn.textContent = 'Creo…'; err.textContent = '';
     try{
       const res = await fetch(N8N_BASE + '/webhook/pannello-nuovo-' + encodeURIComponent(DATI.utente), {
-        method: 'POST', headers: Object.assign({'Content-Type': 'application/json'}, authHeader()), body: JSON.stringify(corpo), cache: 'no-store'
+        method: 'POST', headers: authHeader(), body: modulo, cache: 'no-store'
       });
       let d = null;
       try{ d = await res.json(); }catch(_){ d = null; }
@@ -611,12 +625,13 @@
       document.getElementById('finNuovo').close();
       apriAzione(registra({
         titolo: 'Progetto creato', dove: 'in una chat nuova',
-        nota: 'La riga è già in Notion. Claude crea cartella e scaletta, senza farti domande.',
+        nota: 'La riga è già in Notion' + (d.allegato ? ', con il PDF' : '') + '. Claude crea cartella e scaletta, senza farti domande.',
         testo: 'Progetto nuovo · ' + d.progetto + '\n' +
           'Cosa: ' + corpo.brief + '\n' +
           'Chi lo guida: ' + d.guida + '\n' +
           'Entro quando: ' + (d.consegna ? data(d.consegna) : 'da stimare') + '\n' +
-          'La riga in Notion l\'ha già creata il Pannello: ' + d.url + '. Usa quella e non crearne un\'altra.'
+          'La riga in Notion l\'ha già creata il Pannello: ' + d.url + '. Usa quella e non crearne un\'altra.' +
+          (d.allegato ? '\nAllegato: ' + d.allegato + ', nella colonna "Allegati" di quella riga. Scaricalo da Notion, leggilo prima di cominciare e salvane una copia nella cartella del progetto (00-input/).' : '')
       }));
       carica();
     }catch(_){
