@@ -222,7 +222,7 @@
   function oraIt(iso){ if(!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('it-IT', {timeZone:FUSO, day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}); }
   function slittamento(n){
     if(n == null) return '';
-    if(n === 0) return '<span>in tempo</span>';
+    if(n === 0) return '<span>data mai spostata</span>';
     return n > 0 ? '<span class="slitta su">+' + n + ' gg</span>' : '<span class="slitta giu">−' + Math.abs(n) + ' gg</span>';
   }
   function inRitardo(p){ return p.stato !== 'fatto' && p.chiusura_prevista && p.chiusura_prevista < oggiRoma(); }
