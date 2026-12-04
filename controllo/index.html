@@ -231,8 +231,8 @@
       <div class="campo"><label for="nNome">Nome del progetto</label><input id="nNome" maxlength="80" required></div>
       <div class="campo"><label for="nBrief">Brief: cosa deve fare</label><textarea id="nBrief" maxlength="1900" required style="min-height:120px"></textarea><small>Scrivilo come lo diresti a voce: a chi serve e cosa deve fare.</small></div>
       <div class="campo"><label for="nGuida">Chi lo guida</label><select id="nGuida"><option>Alfonso</option><option>Marco</option></select></div>
-      <div class="campo"><label for="nData">Entro quando</label><input id="nData" type="date"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
-      <div class="campo"><label for="nFile">Allega un PDF (se serve)</label><input id="nFile" type="file" accept="application/pdf,.pdf"><small>Per esempio l'handoff di un altro progetto. Solo PDF, fino a 5 MB. Finisce in Notion e Claude lo legge da lì.</small></div>
+      <div class="campo"><label for="nData">Entro quando</label><input id="nData" type="date" onclick="apriCalendario(this)"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
+      <div class="campo"><label for="nFile">Allega un file (se serve)</label><input id="nFile" type="file" accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"><small>Per esempio l'handoff di un altro progetto. PDF, Markdown (.md) o testo (.txt), fino a 5 MB. Finisce in Notion e Claude lo legge da lì.</small></div>
       <p class="err" id="nErr" role="alert"></p>
       <div class="righe">
         <button class="btn-line" type="button" onclick="document.getElementById('finNuovo').close()">Annulla</button>
@@ -625,6 +625,8 @@
     document.getElementById('finNuovo').showModal();
     document.getElementById('nNome').focus();
   }
+  // Il calendario si apre cliccando in qualunque punto del campo data, non solo sull'icona.
+  function apriCalendario(el){ try{ if(el.showPicker) el.showPicker(); }catch(_){ } }
   let invioInCorso = false;
   async function mandaNuovo(e){
     e.preventDefault();
@@ -639,8 +641,8 @@
     if(corpo.progetto.length < 2){ err.textContent = 'Scrivi il nome del progetto.'; return; }
     if(corpo.brief.length < 10){ err.textContent = 'Scrivi il brief: almeno una frase.'; return; }
     const file = document.getElementById('nFile').files[0] || null;
-    if(file && !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))){ err.textContent = 'L\'allegato deve essere un file PDF.'; return; }
-    if(file && file.size > 5 * 1024 * 1024){ err.textContent = 'Il PDF è troppo grande: massimo 5 MB. Allegalo direttamente nella chat di Claude.'; return; }
+    if(file && !(/\.(pdf|md|markdown|txt)$/i.test(file.name) || (!/\.[a-z0-9]+$/i.test(file.name) && file.type === 'application/pdf'))){ err.textContent = 'L\'allegato deve essere un PDF, un file .md o un .txt.'; return; }
+    if(file && file.size > 5 * 1024 * 1024){ err.textContent = 'Il file è troppo grande: massimo 5 MB. Allegalo direttamente nella chat di Claude.'; return; }
     // FormData: i campi di testo piu' l'eventuale PDF. Il Content-Type (multipart con boundary) lo mette il browser.
     const modulo = new FormData();
     modulo.append('progetto', corpo.progetto);
@@ -664,7 +666,7 @@
       document.getElementById('finNuovo').close();
       apriAzione(registra({
         titolo: 'Progetto creato', dove: 'in una chat nuova',
-        nota: 'La riga è già in Notion' + (d.allegato ? ', con il PDF' : '') + '. Claude crea cartella e scaletta, senza farti domande.',
+        nota: 'La riga è già in Notion' + (d.allegato ? ', con l\'allegato' : '') + '. Claude crea cartella e scaletta, senza farti domande.',
         testo: 'Progetto nuovo · ' + d.progetto + '\n' +
           'Cosa: ' + corpo.brief + '\n' +
           'Chi lo guida: ' + d.guida + '\n' +
