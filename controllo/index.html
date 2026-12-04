@@ -129,6 +129,31 @@
   .legenda{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);margin-top:12px;}
   .legenda span{display:flex;align-items:center;gap:6px;}
 
+  /* bottoni d'azione: preparano il messaggio da incollare in Claude */
+  .btn-az{font-family:var(--font);font-size:12.5px;font-weight:700;border-radius:99px;padding:6px 12px;cursor:pointer;white-space:nowrap;
+    background:var(--accent);color:var(--yb-navy);border:1px solid var(--accent);}
+  .btn-az.riprendi{background:var(--warn);border-color:var(--warn);}
+  .btn-az.manut{background:var(--danger);border-color:var(--danger);color:#fff;}
+  .btn-az:hover{filter:brightness(1.1);}
+  table.passi td.az{text-align:right;width:1%;}
+  .manut-riga{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;
+    border:1px solid color-mix(in srgb,var(--danger) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:13.5px;}
+  dialog.fin{background:var(--yb-ink);color:var(--text);border:1px solid var(--border-strong);border-radius:var(--r);padding:24px;width:min(560px,94vw);}
+  dialog.fin::backdrop{background:rgba(0,0,0,.6);}
+  dialog.fin h2{font-family:var(--display);font-size:28px;font-weight:400;text-transform:uppercase;margin:0 0 10px;}
+  dialog.fin ol{margin:0 0 14px;padding-left:22px;line-height:1.6;font-size:15px;}
+  dialog.fin textarea{width:100%;min-height:150px;background:var(--field);color:#fff;border:1px solid var(--border-strong);border-radius:12px;
+    padding:10px 12px;font-family:var(--font);font-size:14px;line-height:1.45;resize:vertical;}
+  dialog.fin .ok{color:var(--accent);font-weight:700;font-size:14px;min-height:1.2em;margin:8px 0 0;}
+  dialog.fin .righe{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px;}
+  dialog.fin .campo{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;}
+  dialog.fin .campo label{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);}
+  dialog.fin .campo small{color:var(--muted);font-size:12.5px;}
+  dialog.fin input, dialog.fin select{background:var(--field);border:1px solid var(--border-strong);border-radius:12px;color:#fff;font-family:var(--font);font-size:15px;padding:9px 12px;}
+  dialog.fin input:focus, dialog.fin select:focus, dialog.fin textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+  dialog.fin .err{color:var(--danger);font-weight:600;font-size:14px;min-height:1.2em;margin:4px 0 0;}
+  dialog.fin .err a{color:var(--danger);}
+  .btn-az:disabled{opacity:.55;cursor:wait;}
   .empty{text-align:center;padding:30px 20px;color:var(--soft);font-size:14px;background:var(--panel);border:1px dashed var(--border-strong);border-radius:16px;}
   .errbox{border:1px solid var(--danger);color:var(--danger);border-radius:16px;padding:14px 16px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:14px;margin-bottom:18px;}
   footer{font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px;margin-top:30px;}
@@ -197,6 +222,33 @@
 
   <main id="contenuto" style="display:none"></main>
 
+  <dialog class="fin" id="finNuovo" aria-labelledby="nuovoTitolo">
+    <form onsubmit="mandaNuovo(event)">
+      <h2 id="nuovoTitolo">Nuovo progetto</h2>
+      <p class="ctit-sub" style="margin:0 0 14px">Il Pannello lo scrive in Notion. Poi ti dà il messaggio da incollare in una chat nuova di Claude.</p>
+      <div class="campo"><label for="nNome">Nome del progetto</label><input id="nNome" maxlength="80" required></div>
+      <div class="campo"><label for="nBrief">Brief: cosa deve fare</label><textarea id="nBrief" maxlength="1900" required style="min-height:120px"></textarea><small>Scrivilo come lo diresti a voce: a chi serve e cosa deve fare.</small></div>
+      <div class="campo"><label for="nGuida">Chi lo guida</label><select id="nGuida"><option>Alfonso</option><option>Marco</option></select></div>
+      <div class="campo"><label for="nData">Entro quando</label><input id="nData" type="date"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
+      <p class="err" id="nErr" role="alert"></p>
+      <div class="righe">
+        <button class="btn-line" type="button" onclick="document.getElementById('finNuovo').close()">Annulla</button>
+        <button class="btn-az" type="submit" id="nInvia">Crea il progetto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="fin" id="finestra" aria-labelledby="finTitolo">
+    <h2 id="finTitolo"></h2>
+    <ol id="finPassi"></ol>
+    <textarea id="finTesto" readonly aria-label="Messaggio da incollare in Claude"></textarea>
+    <p class="ok" id="finOk" role="status"></p>
+    <div class="righe">
+      <button class="btn-line" type="button" onclick="copiaMessaggio()">Copia di nuovo</button>
+      <button class="btn-az" type="button" onclick="document.getElementById('finestra').close()">Chiudi</button>
+    </div>
+  </dialog>
+
   <footer>Pannello di controllo dell'Officina Yobee. Dati: Notion (progetti e passi) e n8n (workflow). Ideato e costruito da Alfonso Buonaiuto (2026).</footer>
 </div>
 
@@ -212,6 +264,7 @@
   const FUSO = 'Europe/Rome';
   let DATI = null;
   let richiesta = 0;
+  let AZIONI = [];   // i messaggi preparati dai bottoni del disegno attuale
 
   // ---------- utilità ----------
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -310,6 +363,7 @@
 
   function disegna(){
     const el = document.getElementById('contenuto');
+    AZIONI = [];
     if(DATI.utente === 'davide') el.innerHTML = vistaDavide();
     else el.innerHTML = vistaSquadra();
   }
@@ -377,7 +431,8 @@
     let h = avvisiLettura();
     h += '<div class="barra"><div class="seg" role="group" aria-label="Vista">' +
       '<button aria-pressed="' + (vista === 'miei') + '" onclick="cambiaVista(\'miei\')">I miei</button>' +
-      '<button aria-pressed="' + (vista === 'tutti') + '" onclick="cambiaVista(\'tutti\')">Tutti</button></div>' + intestazione() + '</div>';
+      '<button aria-pressed="' + (vista === 'tutti') + '" onclick="cambiaVista(\'tutti\')">Tutti</button></div>' +
+      '<div class="azioni"><button class="btn-az" type="button" onclick="apriNuovo()">+ Nuovo progetto</button>' + intestazione() + '</div></div>';
     h += '<div class="kpi">' +
       kbox(vista === 'miei' ? 'Miei in corso' : 'Progetti in corso', attivi.filter(p => p.stato === 'in corso').length, '') +
       kbox('Passi da fare miei', passiMiei.length, '', 'in tutti i progetti') +
@@ -431,17 +486,19 @@
     if(p.cosa_serve) h += '<p class="cosa"><b>Cosa serve:</b> ' + esc(p.cosa_serve) + '</p>';
     if(p.brief) h += '<details class="brief"><summary>Brief</summary><p>' + esc(p.brief) + (p.cartella ? '<br><code>' + esc(p.cartella) + '</code>' : '') + '</p></details>';
     if((p.workflow || []).length){
+      const rotti = p.workflow.filter(w => w.semaforo === 'rosso');
+      if(rotti.length && (p.guida === io || !p.guida)) h += rigaManutenzione(p, rotti, io);
       h += '<div class="p-wf">' + p.workflow.map(w => '<span title="' + esc(w.ultima_esecuzione ? 'ultima esecuzione ' + oraIt(w.ultima_esecuzione) : 'nessuna esecuzione recente') + '"><i class="sem ' + esc(w.semaforo) + '"></i>' + esc(w.nome) + (w.errori_24h ? ' (' + w.errori_24h + ' errori)' : '') + '</span>').join('') + '</div>';
     }
     if(passi.length){
-      h += tabellaPassi(aperti, io);
-      if(fatti.length) h += '<details class="mostra-fatti"><summary class="ctit-sub" style="cursor:pointer">Passi fatti (' + fatti.length + ')</summary>' + tabellaPassi(fatti, io) + '</details>';
+      h += tabellaPassi(aperti, io, p);
+      if(fatti.length) h += '<details class="mostra-fatti"><summary class="ctit-sub" style="cursor:pointer">Passi fatti (' + fatti.length + ')</summary>' + tabellaPassi(fatti, io, p) + '</details>';
     }
     return h + '</article>';
   }
-  function tabellaPassi(lista, io){
+  function tabellaPassi(lista, io, p){
     if(!lista.length) return '';
-    let h = '<table class="passi"><thead><tr><th>Passo</th><th>Chi</th><th>Stato</th><th>Chiusura</th></tr></thead><tbody>';
+    let h = '<table class="passi"><thead><tr><th>Passo</th><th>Chi</th><th>Stato</th><th>Chiusura</th><th></th></tr></thead><tbody>';
     lista.forEach(s => {
       const rit = inRitardo(s);
       h += '<tr class="' + (s.chi === io ? 'mio ' : '') + classe(s.stato) + '"><td>' + esc(s.passo) +
@@ -449,9 +506,124 @@
         '<td data-l="Chi">' + esc(s.chi || '—') + '</td>' +
         '<td data-l="Stato"><span class="st ' + classe(s.stato) + '">' + esc(s.stato || '—') + '</span></td>' +
         '<td data-l="Chiusura">' + (rit ? '<span class="ritardo">' + esc(data(s.chiusura_prevista)) + ' · in ritardo</span>' : esc(data(s.chiusura_prevista))) +
-        (s.chiusura_iniziale && s.chiusura_iniziale !== s.chiusura_prevista ? '<div class="note">prima data ' + esc(dataBreve(s.chiusura_iniziale)) + '</div>' : '') + '</td></tr>';
+        (s.chiusura_iniziale && s.chiusura_iniziale !== s.chiusura_prevista ? '<div class="note">prima data ' + esc(dataBreve(s.chiusura_iniziale)) + '</div>' : '') + '</td>' +
+        '<td class="az">' + bottonePasso(p, s, io) + '</td></tr>';
     });
     return h + '</tbody></table>';
+  }
+
+  // ---------- bottoni d'azione ----------
+  // Il Pannello non lavora da solo: prepara il messaggio, lo copia, e Alfonso o Marco lo incollano in Claude.
+  function registra(azione){ AZIONI.push(azione); return AZIONI.length - 1; }
+  function bottone(cls, testo, i){ return '<button class="btn-az ' + cls + '" type="button" onclick="apriAzione(' + i + ')">' + esc(testo) + '</button>'; }
+  function righeNote(s){ return s.note ? 'Note: ' + s.note + '\n' : ''; }
+
+  // Solo sui passi miei e aperti: in ritardo -> Riprendi; in corso o da fare -> Vai avanti; bloccato -> niente.
+  function bottonePasso(p, s, io){
+    if(s.chi !== io || s.stato === 'fatto' || s.stato === 'bloccato') return '';
+    const cartella = p.cartella ? p.cartella.replace(/\/?$/, '/') + 'SCALETTA.md' : 'la scaletta del progetto';
+    if(inRitardo(s)){
+      return bottone('riprendi', 'Riprendi', registra({
+        titolo: 'Riprendi', dove: 'nella chat Brief di ' + p.progetto,
+        testo: 'Dal Pannello · ' + p.progetto + ' · Riprendi\n' +
+          'Passo: ' + s.passo + '\n' +
+          'Era previsto per il ' + data(s.chiusura_prevista) + ': è in ritardo.\n' + righeNote(s) +
+          'Leggi ' + cartella + ' e dimmi da dove ripartiamo, un passo alla volta. Se la data va spostata, avvisa la chat Scaletta.'
+      }));
+    }
+    return bottone('', 'Vai avanti', registra({
+      titolo: 'Vai avanti', dove: 'nella chat Brief di ' + p.progetto,
+      testo: 'Dal Pannello · ' + p.progetto + ' · Vai avanti\n' +
+        'Passo: ' + s.passo + ' (' + (s.stato || 'senza stato') + (s.chiusura_prevista ? ', chiusura prevista ' + data(s.chiusura_prevista) : '') + ')\n' + righeNote(s) +
+        'Leggi ' + cartella + ' e andiamo avanti con questo passo: dimmi cosa serve da me, una cosa alla volta.'
+    }));
+  }
+
+  // Un workflow del progetto con errori nelle ultime 24 ore: si apre un pronto soccorso in una chat nuova.
+  function rigaManutenzione(p, rotti, io){
+    const elenco = rotti.map(w => '"' + w.nome + '" (' + w.errori_24h + ' errori in 24 ore, ultima esecuzione ' + oraIt(w.ultima_esecuzione) + ', id ' + w.id + ')').join('; ');
+    const i = registra({
+      titolo: 'Manutenzione', dove: 'in una chat nuova', nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande.',
+      testo: 'Pronto soccorso · ' + p.progetto + '\n' +
+        'Cosa: ' + (rotti.length === 1 ? 'il workflow ' : 'i workflow ') + elenco + '.\n' +
+        'Chi lo guida: ' + io + '\n' +
+        'Entro quando: da stimare\n' +
+        'Guarda le esecuzioni con errore su n8n e dimmi cosa si è rotto, prima di cambiare qualcosa.'
+    });
+    return '<div class="manut-riga"><span><b style="color:var(--danger)">Workflow con errori:</b> ' + esc(rotti.map(w => w.nome).join(', ')) + '</span>' + bottone('manut', 'Manutenzione', i) + '</div>';
+  }
+
+  function apriAzione(i){
+    const a = AZIONI[i];
+    if(!a) return;
+    document.getElementById('finTitolo').textContent = a.titolo;
+    const passi = ['Copia il messaggio qui sotto.', 'Apri Claude e vai ' + a.dove + '.', 'Incollalo e invia.'];
+    document.getElementById('finPassi').innerHTML = passi.map((t, k) => '<li' + (k === 0 ? ' id="finPrimo"' : '') + '>' + esc(t) + '</li>').join('') +
+      (a.nota ? '<p class="ctit-sub" style="margin:8px 0 0">' + esc(a.nota) + '</p>' : '');
+    document.getElementById('finTesto').value = a.testo;
+    document.getElementById('finestra').showModal();
+    copiaMessaggio();
+  }
+  async function copiaMessaggio(){
+    const t = document.getElementById('finTesto'), ok = document.getElementById('finOk'), primo = document.getElementById('finPrimo');
+    ok.textContent = '';
+    try{ await navigator.clipboard.writeText(t.value); primo.textContent = 'Il messaggio qui sotto è già copiato.'; ok.textContent = 'Copiato.'; }
+    catch(_){ t.focus(); t.select(); primo.textContent = 'Premi Cmd+C: il messaggio qui sotto è già selezionato.'; }
+  }
+
+  // ---------- nuovo progetto ----------
+  // Il modulo manda i dati al workflow "Pannello di Controllo - Nuovo progetto", che crea la riga in Notion.
+  function apriNuovo(){
+    document.getElementById('nNome').value = '';
+    document.getElementById('nBrief').value = '';
+    document.getElementById('nGuida').value = nomeUtente(DATI.utente);
+    const d = document.getElementById('nData'); d.value = ''; d.min = oggiRoma();
+    document.getElementById('nErr').textContent = '';
+    document.getElementById('finNuovo').showModal();
+    document.getElementById('nNome').focus();
+  }
+  let invioInCorso = false;
+  async function mandaNuovo(e){
+    e.preventDefault();
+    if(invioInCorso) return;
+    const err = document.getElementById('nErr'), btn = document.getElementById('nInvia');
+    const corpo = {
+      progetto: document.getElementById('nNome').value.trim(),
+      brief: document.getElementById('nBrief').value.trim(),
+      guida: document.getElementById('nGuida').value,
+      consegna: document.getElementById('nData').value || null
+    };
+    if(corpo.progetto.length < 2){ err.textContent = 'Scrivi il nome del progetto.'; return; }
+    if(corpo.brief.length < 10){ err.textContent = 'Scrivi il brief: almeno una frase.'; return; }
+    invioInCorso = true; btn.disabled = true; btn.textContent = 'Creo…'; err.textContent = '';
+    try{
+      const res = await fetch(N8N_BASE + '/webhook/pannello-nuovo-' + encodeURIComponent(DATI.utente), {
+        method: 'POST', headers: Object.assign({'Content-Type': 'application/json'}, authHeader()), body: JSON.stringify(corpo), cache: 'no-store'
+      });
+      let d = null;
+      try{ d = await res.json(); }catch(_){ d = null; }
+      if(res.status === 401 || res.status === 403){ err.textContent = 'Accesso scaduto: esci e rientra.'; return; }
+      if(res.status === 409 && d){
+        err.innerHTML = esc(d.errore || 'Esiste già un progetto con questo nome.') + (d.url ? ' <a href="' + esc(d.url) + '" target="_blank" rel="noopener">Aprilo in Notion</a>' : '');
+        return;
+      }
+      if(!res.ok || !d || !d.ok){ err.textContent = (d && d.errore) ? d.errore : 'Non è andato: risposta ' + res.status + '. Riprova tra poco.'; return; }
+      document.getElementById('finNuovo').close();
+      apriAzione(registra({
+        titolo: 'Progetto creato', dove: 'in una chat nuova',
+        nota: 'La riga è già in Notion. Claude crea cartella e scaletta, senza farti domande.',
+        testo: 'Progetto nuovo · ' + d.progetto + '\n' +
+          'Cosa: ' + corpo.brief + '\n' +
+          'Chi lo guida: ' + d.guida + '\n' +
+          'Entro quando: ' + (d.consegna ? data(d.consegna) : 'da stimare') + '\n' +
+          'La riga in Notion l\'ha già creata il Pannello: ' + d.url + '. Usa quella e non crearne un\'altra.'
+      }));
+      carica();
+    }catch(_){
+      err.textContent = 'n8n non raggiungibile: il progetto non è stato creato. Riprova tra poco.';
+    }finally{
+      invioInCorso = false; btn.disabled = false; btn.textContent = 'Crea il progetto';
+    }
   }
 
   if(sessionStorage.getItem(AUTH_KEY)){ carica(); } else { mostraAccesso(); }
