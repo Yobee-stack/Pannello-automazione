@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Pannello di controllo — Yobee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Staatliches&family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Palette Yobee — Brand book 1.0, come la Torre di controllo (admin/). */
+  :root{
+    --yb-nero:#000000; --yb-indaco:#3533CD; --yb-teal:#71BABC;
+    --yb-ink:#0B0B1A; --yb-lavanda:#C9CBE8; --yb-navy:#15144D;
+    --yb-corallo:#FF6A4D; --yb-ambra:#E0A23C;
+    --yb-gradiente:linear-gradient(90deg,var(--yb-nero) 0%,var(--yb-indaco) 100%);
+    --bg:var(--yb-nero); --bg2:var(--yb-navy);
+    --panel:color-mix(in srgb,var(--yb-ink) 55%,transparent); --panel-2:color-mix(in srgb,var(--yb-ink) 72%,transparent);
+    --border:color-mix(in srgb,var(--yb-lavanda) 18%,transparent); --border-strong:color-mix(in srgb,var(--yb-lavanda) 32%,transparent);
+    --text:#FFFFFF; --muted:color-mix(in srgb,var(--yb-lavanda) 82%,transparent); --soft:var(--yb-lavanda);
+    --field:color-mix(in srgb,var(--yb-nero) 35%,transparent);
+    --accent:var(--yb-teal); --accent-soft:color-mix(in srgb,var(--yb-teal) 14%,transparent); --accent-line:color-mix(in srgb,var(--yb-teal) 45%,transparent);
+    --warn:var(--yb-ambra); --danger:var(--yb-corallo);
+    --font:'Urbanist',system-ui,sans-serif;
+    --display:'Staatliches','Urbanist',sans-serif;
+    --r:22px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--yb-gradiente) var(--bg);background-attachment:fixed;color:var(--text);font-family:var(--font);font-size:15px;
+    -webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden;}
+  .wrap{max-width:1240px;margin:0 auto;padding:24px 16px 70px;}
+  @media (min-width:700px){ .wrap{padding:28px 30px 70px;} }
+
+  .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:18px;}
+  .brand{display:flex;align-items:center;gap:16px;min-width:0;}
+  .brand img{height:26px;width:auto;}
+  .eyebrow{font-size:11px;font-weight:700;letter-spacing:.25em;text-transform:uppercase;color:var(--accent);margin:0 0 6px;}
+  h1{font-family:var(--display);font-size:38px;font-weight:400;line-height:.92;margin:0;letter-spacing:.01em;text-transform:uppercase;}
+  .azioni{display:flex;align-items:center;flex-wrap:wrap;gap:10px;}
+  .pill{font-size:12px;font-weight:600;padding:5px 12px;border-radius:99px;border:1px solid var(--border-strong);
+    color:var(--muted);letter-spacing:.04em;display:flex;align-items:center;gap:6px;}
+  .pill.live{border-color:var(--accent-line);color:#fff;}
+  .pill.off{border-color:color-mix(in srgb,var(--danger) 50%,transparent);color:var(--danger);}
+  .pill .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);}
+  .pill.off .dot{background:var(--danger);}
+  .btn-line{font-family:var(--font);font-size:13px;font-weight:600;background:transparent;border:1px solid var(--border-strong);
+    color:var(--text);padding:8px 14px;border-radius:99px;cursor:pointer;text-decoration:none;display:inline-block;}
+  .btn-line:hover{border-color:var(--accent);}
+
+  .seg{display:inline-flex;background:var(--panel-2);border:1px solid var(--border-strong);border-radius:99px;padding:4px;gap:2px;flex-wrap:wrap;}
+  .seg button{font-family:var(--font);font-size:13px;font-weight:600;background:transparent;border:none;color:var(--muted);
+    padding:8px 16px;cursor:pointer;border-radius:99px;}
+  .seg button[aria-pressed=true]{background:var(--yb-indaco);color:#fff;}
+  .barra{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;}
+  .aggiornato{font-size:13px;color:var(--muted);}
+
+  .avvisi{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:16px;padding:12px 16px;margin-bottom:18px;font-size:14px;}
+  .avvisi strong{color:var(--warn);}
+
+  /* numeri in alto */
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px;}
+  .kbox{border:1px solid var(--border);border-radius:16px;padding:14px 16px;background:var(--panel);min-width:0;}
+  .kbox .l{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);}
+  .kbox .q{font-family:var(--display);font-size:40px;line-height:1;margin-top:8px;}
+  .kbox .d{font-size:12.5px;color:var(--muted);margin-top:6px;}
+  .kbox.rosso{border-color:color-mix(in srgb,var(--danger) 60%,transparent);}
+  .kbox.rosso .q{color:var(--danger);}
+  .kbox.giallo .q{color:var(--warn);}
+
+  .card{background:var(--panel-2);border:1px solid var(--border-strong);border-radius:var(--r);padding:20px 22px;margin-bottom:18px;}
+  .ctit{font-family:var(--display);font-size:24px;font-weight:400;letter-spacing:.03em;text-transform:uppercase;margin:0 0 12px;}
+  .ctit-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;}
+  .ctit-sub{font-size:13px;color:var(--muted);}
+
+  /* semafori */
+  .sem{display:inline-block;width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--muted);}
+  .sem.verde{background:var(--accent);}
+  .sem.rosso{background:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 25%,transparent);}
+  .sem.grigio{background:color-mix(in srgb,var(--yb-lavanda) 40%,transparent);}
+
+  /* workflow */
+  .wf-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;}
+  .wf{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);min-width:0;}
+  .wf .n{font-weight:600;font-size:14px;overflow-wrap:anywhere;}
+  .wf .s{font-size:12.5px;color:var(--muted);margin-top:2px;}
+  .wf .sem{margin-top:5px;}
+
+  /* progetti */
+  .progetto{background:var(--panel-2);border:1px solid var(--border-strong);border-radius:var(--r);padding:18px 20px;margin-bottom:14px;}
+  .progetto.bloccato{border-color:color-mix(in srgb,var(--danger) 55%,transparent);}
+  .p-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 18px;flex-wrap:wrap;}
+  .p-nome{font-family:var(--display);font-size:26px;line-height:1;letter-spacing:.02em;text-transform:uppercase;margin:0 0 8px;}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;}
+  .tag{font-size:11.5px;font-weight:700;letter-spacing:.06em;padding:3px 10px;border-radius:99px;border:1px solid var(--border-strong);color:var(--soft);}
+  .tag.stato-in-corso{border-color:var(--accent-line);color:var(--accent);}
+  .tag.stato-bloccato{border-color:var(--danger);color:var(--danger);}
+  .tag.stato-in-esercizio{color:var(--soft);}
+  .tag.natura-pronto-soccorso{border-color:var(--danger);color:#fff;background:color-mix(in srgb,var(--danger) 22%,transparent);}
+  .tag.natura-ampliamento{border-color:var(--warn);color:var(--warn);}
+  .consegna{text-align:right;}
+  .consegna .q{font-family:var(--display);font-size:26px;line-height:1;}
+  .consegna .d{font-size:12.5px;color:var(--muted);margin-top:4px;}
+  .slitta.su{color:var(--warn);font-weight:700;}
+  .slitta.giu{color:var(--accent);font-weight:700;}
+  .cosa{margin:12px 0 0;font-size:14.5px;line-height:1.45;}
+  .cosa b{color:var(--soft);font-weight:700;}
+  details.brief{margin-top:8px;font-size:13.5px;color:var(--muted);}
+  details.brief summary{cursor:pointer;color:var(--soft);font-weight:600;}
+  .p-wf{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--muted);}
+  .p-wf span{display:flex;align-items:center;gap:6px;}
+
+  table.passi{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;}
+  table.passi th{text-align:left;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);padding:6px 8px;border-bottom:1px solid var(--border-strong);}
+  table.passi td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top;}
+  table.passi tr.mio td:first-child{box-shadow:inset 3px 0 0 var(--accent);}
+  table.passi tr.fatto td{color:var(--muted);}
+  table.passi .note{font-size:12.5px;color:var(--muted);margin-top:3px;}
+  .st{font-weight:700;font-size:12.5px;white-space:nowrap;}
+  .st.in-corso{color:var(--accent);} .st.bloccato{color:var(--danger);} .st.da-fare{color:var(--soft);} .st.fatto{color:var(--muted);}
+  .ritardo{color:var(--warn);font-weight:700;}
+  .mostra-fatti{margin-top:10px;}
+
+  /* vista Davide */
+  table.sintesi{width:100%;border-collapse:collapse;font-size:14.5px;}
+  table.sintesi th{text-align:left;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);padding:8px 10px;border-bottom:1px solid var(--border-strong);}
+  table.sintesi td{padding:12px 10px;border-bottom:1px solid var(--border);vertical-align:top;}
+  table.sintesi .nome{font-weight:700;}
+  .legenda{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);margin-top:12px;}
+  .legenda span{display:flex;align-items:center;gap:6px;}
+
+  .empty{text-align:center;padding:30px 20px;color:var(--soft);font-size:14px;background:var(--panel);border:1px dashed var(--border-strong);border-radius:16px;}
+  .errbox{border:1px solid var(--danger);color:var(--danger);border-radius:16px;padding:14px 16px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:14px;margin-bottom:18px;}
+  footer{font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px;margin-top:30px;}
+
+  /* accesso */
+  .login-gate{display:flex;justify-content:center;padding:40px 0;}
+  .login-box{width:100%;max-width:380px;background:var(--panel-2);border:1px solid var(--border-strong);border-radius:var(--r);padding:28px;}
+  .login-box .logo-img{height:28px;width:auto;display:block;margin-bottom:18px;}
+  .login-box h2{font-family:var(--display);font-size:36px;font-weight:400;line-height:.92;text-transform:uppercase;margin:8px 0 10px;}
+  .login-box .sub{color:var(--soft);font-size:15px;margin:0 0 18px;line-height:1.5;}
+  .lk-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+  .lk-field label{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);}
+  .lk-field input{background:var(--field);border:1px solid var(--border-strong);border-radius:12px;color:#fff;font-family:var(--font);font-size:16px;padding:10px 12px;width:100%;}
+  .lk-field input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
+  .login-box .btn{background:var(--accent);color:var(--yb-navy);border:none;border-radius:99px;padding:12px 18px;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;width:100%;}
+  .login-box .status{margin-top:12px;font-size:14px;color:var(--danger);min-height:1em;}
+
+  @media (max-width:900px){
+    .kpi{grid-template-columns:1fr 1fr;}
+  }
+  @media (max-width:640px){
+    h1{font-size:30px;}
+    .consegna{text-align:left;}
+    table.passi thead{display:none;}
+    table.passi tr{display:block;border-bottom:1px solid var(--border);padding:8px 0;}
+    table.passi td{display:block;border:none;padding:2px 8px;}
+    table.passi td[data-l]::before{content:attr(data-l) ": ";color:var(--soft);font-size:12px;}
+    table.sintesi thead{display:none;}
+    table.sintesi tr{display:block;border-bottom:1px solid var(--border);padding:10px 0;}
+    table.sintesi td{display:block;border:none;padding:3px 4px;}
+    table.sintesi td[data-l]::before{content:attr(data-l) ": ";color:var(--soft);font-size:12px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img src="../yobee-logo-negativo.png" alt="Yobee">
+      <div>
+        <p class="eyebrow">Officina Yobee</p>
+        <h1>Pannello di controllo</h1>
+      </div>
+    </div>
+    <div class="azioni">
+      <span class="pill off" id="statusPill"><span class="dot"></span><span id="statusText">non collegato</span></span>
+      <span class="pill" id="utentePill" style="display:none"></span>
+      <button class="btn-line" id="btnAggiorna" style="display:none" onclick="carica()">Aggiorna</button>
+      <button class="btn-line" id="btnEsci" style="display:none" onclick="esci()">Esci</button>
+      <a class="btn-line" href="../">← Hub</a>
+    </div>
+  </header>
+
+  <div class="login-gate" id="loginGate">
+    <form class="login-box" onsubmit="entra(event)">
+      <img src="../yobee-logo-negativo.png" alt="Yobee" class="logo-img">
+      <p class="eyebrow">Accesso riservato</p>
+      <h2>Pannello di controllo</h2>
+      <p class="sub">Accesso personale: il tuo utente e la tua password del pannello.</p>
+      <div class="lk-field"><label for="au">Utente</label><input id="au" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+      <div class="lk-field"><label for="ap">Password</label><input id="ap" type="password" autocomplete="current-password"></div>
+      <button class="btn" type="submit">Entra</button>
+      <div class="status" id="loginStatus" role="alert"></div>
+    </form>
+  </div>
+
+  <main id="contenuto" style="display:none"></main>
+
+  <footer>Pannello di controllo dell'Officina Yobee. Dati: Notion (progetti e passi) e n8n (workflow). Ideato e costruito da Alfonso Buonaiuto (2026).</footer>
+</div>
+
+<script>
+  // ===== UNICO PUNTO DA CAMBIARE PER MIGRARE L'ISTANZA n8n =====
+  // In locale (localhost) la pagina parla con il server finto delle prove.
+  const N8N_BASE = (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    ? location.origin : "https://ops.yobee.ai";
+  // =============================================================
+  // Ogni persona ha il suo webhook: /webhook/pannello-<utente>, con la sua password (Basic Auth su n8n).
+  const WEBHOOK_PREFISSO = N8N_BASE + "/webhook/pannello-";
+  const AUTH_KEY = 'yobee_pannello_auth', USER_KEY = 'yobee_pannello_utente', VISTA_KEY = 'yobee_pannello_vista';
+  const FUSO = 'Europe/Rome';
+  let DATI = null;
+  let richiesta = 0;
+
+  // ---------- utilità ----------
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function classe(s){ return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+  function oggiRoma(){ return new Intl.DateTimeFormat('en-CA', {timeZone: FUSO, year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date()); }
+  function data(d){ if(!d) return '—'; const [a,m,g] = d.split('-'); return g + '/' + m + '/' + a; }
+  function dataBreve(d){ if(!d) return '—'; const [a,m,g] = d.split('-'); return g + '/' + m; }
+  function oraIt(iso){ if(!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('it-IT', {timeZone:FUSO, day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}); }
+  function slittamento(n){
+    if(n == null) return '';
+    if(n === 0) return '<span>in tempo</span>';
+    return n > 0 ? '<span class="slitta su">+' + n + ' gg</span>' : '<span class="slitta giu">−' + Math.abs(n) + ' gg</span>';
+  }
+  function inRitardo(p){ return p.stato !== 'fatto' && p.chiusura_prevista && p.chiusura_prevista < oggiRoma(); }
+  // consegna del progetto passata ma il progetto non e' chiuso: la data in Notion va aggiornata
+  function scaduta(p){ return (p.stato === 'in corso' || p.stato === 'bloccato') && p.consegna_prevista && p.consegna_prevista < oggiRoma(); }
+  function nomeUtente(u){ return u ? u.charAt(0).toUpperCase() + u.slice(1) : ''; }
+
+  // ---------- accesso ----------
+  function authHeader(){ const v = sessionStorage.getItem(AUTH_KEY); return v ? { 'Authorization': 'Basic ' + v } : {}; }
+  function setStatus(ok, msg){
+    document.getElementById('statusPill').className = 'pill ' + (ok ? 'live' : 'off');
+    document.getElementById('statusText').textContent = msg;
+  }
+  function mostraAccesso(msg){
+    DATI = null;
+    document.getElementById('loginGate').style.display = 'flex';
+    document.getElementById('contenuto').style.display = 'none';
+    ['btnAggiorna','btnEsci','utentePill'].forEach(id => document.getElementById(id).style.display = 'none');
+    document.getElementById('loginStatus').textContent = msg || '';
+    setStatus(false, 'non collegato');
+  }
+  function mostraContenuto(){
+    document.getElementById('loginGate').style.display = 'none';
+    document.getElementById('contenuto').style.display = 'block';
+    ['btnAggiorna','btnEsci','utentePill'].forEach(id => document.getElementById(id).style.display = '');
+    document.getElementById('utentePill').textContent = nomeUtente(DATI.utente);
+  }
+  function entra(e){
+    e.preventDefault();
+    const u = document.getElementById('au').value.trim().toLowerCase();
+    const p = document.getElementById('ap').value;
+    if(!u || !p){ document.getElementById('loginStatus').textContent = 'Scrivi utente e password.'; return; }
+    if(!/^[a-z]{2,30}$/.test(u)){ document.getElementById('loginStatus').textContent = 'Credenziali non valide.'; return; }
+    sessionStorage.setItem(USER_KEY, u);
+    sessionStorage.setItem(AUTH_KEY, btoa(unescape(encodeURIComponent(u + ':' + p))));
+    document.getElementById('ap').value = '';
+    carica();
+  }
+  function esci(){ sessionStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(USER_KEY); mostraAccesso(); }
+
+  async function carica(){
+    const utente = sessionStorage.getItem(USER_KEY);
+    if(!utente || !sessionStorage.getItem(AUTH_KEY)){ mostraAccesso(); return; }
+    const mia = ++richiesta;
+    setStatus(true, 'carico i dati…');
+    try{
+      const res = await fetch(WEBHOOK_PREFISSO + encodeURIComponent(utente), { headers: authHeader(), cache: 'no-store' });
+      if(mia !== richiesta) return;
+      if(res.status === 401 || res.status === 403 || res.status === 404){
+        sessionStorage.removeItem(AUTH_KEY);
+        mostraAccesso('Credenziali non valide.');
+        return;
+      }
+      let d = null;
+      try{ d = await res.json(); }catch(_){ d = null; }
+      if(!res.ok) throw new Error((d && (d.errore || d.message)) ? (d.errore || d.message) : 'risposta ' + res.status);
+      if(!d || !Array.isArray(d.progetti)) throw new Error('risposta senza i dati attesi');
+      DATI = d;
+      mostraContenuto();
+      disegna();
+      setStatus(true, 'collegato');
+    }catch(err){
+      if(mia !== richiesta) return;
+      // senza dati validi non si mostra niente. Un utente che non esiste da' un 404 senza CORS: il browser lo vede come errore di rete.
+      const rete = err instanceof TypeError;
+      if(!DATI){
+        if(rete) sessionStorage.removeItem(AUTH_KEY);
+        mostraAccesso(rete ? 'Credenziali non valide, oppure n8n non raggiungibile.' : 'Errore: ' + err.message);
+      }
+      setStatus(false, 'errore: ' + err.message);
+    }
+  }
+
+  // ---------- disegno ----------
+  function avvisiLettura(){
+    const e = DATI.errori_lettura || {};
+    let h = '';
+    if(e.notion) h += '<div class="errbox"><b>Notion non letto:</b> ' + esc(e.notion) + '. I progetti non si vedono; l\'allarme è già partito al Vigile.</div>';
+    if(e.n8n) h += '<div class="avvisi"><strong>n8n non letto:</strong> ' + esc(e.n8n) + '. I progetti ci sono, lo stato dei workflow no.</div>';
+    return h;
+  }
+  function intestazione(){
+    return '<p class="aggiornato">Aggiornato alle ' + esc(oraIt(DATI.generato_il)) + '</p>';
+  }
+
+  function disegna(){
+    const el = document.getElementById('contenuto');
+    if(DATI.utente === 'davide') el.innerHTML = vistaDavide();
+    else el.innerHTML = vistaSquadra();
+  }
+
+  // Vista di Davide: solo il quadro generale (i passi non arrivano proprio dal workflow).
+  function vistaDavide(){
+    const ps = DATI.progetti;
+    const inCorso = ps.filter(p => p.stato === 'in corso').length;
+    const bloccati = ps.filter(p => p.stato === 'bloccato').length;
+    const rossi = ps.filter(p => p.semaforo_workflow === 'rosso').length;
+    const slittati = ps.filter(p => p.slittamento_giorni > 0 || scaduta(p)).length;
+    let h = avvisiLettura();
+    h += '<div class="barra"><div><p class="eyebrow">Quadro generale</p></div>' + intestazione() + '</div>';
+    h += '<div class="kpi">' +
+      kbox('Progetti in corso', inCorso, '') +
+      kbox('Bloccati', bloccati, bloccati ? 'rosso' : '', 'aspettano qualcuno') +
+      kbox('In ritardo', slittati, slittati ? 'giallo' : '', 'consegna spostata o già passata') +
+      kbox('Workflow con errori', rossi, rossi ? 'rosso' : '', 'nelle ultime 24 ore') + '</div>';
+    if(!ps.length){ return h + '<div class="empty">Nessun progetto in corso.</div>'; }
+    h += '<div class="card"><h2 class="ctit">I progetti</h2><table class="sintesi"><thead><tr><th>Progetto</th><th>Guida</th><th>Stato</th><th>Consegna</th><th>Rispetto alla prima data</th><th>Cosa serve</th><th>Workflow</th></tr></thead><tbody>';
+    ps.forEach(p => {
+      h += '<tr><td class="nome">' + esc(p.progetto) + (p.natura && p.natura !== 'progetto' ? ' <span class="tag natura-' + classe(p.natura) + '">' + esc(p.natura) + '</span>' : '') + '</td>' +
+        '<td data-l="Guida">' + esc(p.guida || '—') + '</td>' +
+        '<td data-l="Stato"><span class="st ' + classe(p.stato) + '">' + esc(p.stato || '—') + '</span></td>' +
+        '<td data-l="Consegna">' + esc(data(p.consegna_prevista)) + (scaduta(p) ? ' <span class="ritardo">· scaduta</span>' : '') + '</td>' +
+        '<td data-l="Rispetto alla prima data">' + (slittamento(p.slittamento_giorni) || '—') + '</td>' +
+        '<td data-l="Cosa serve">' + esc(p.cosa_serve || '—') + '</td>' +
+        '<td data-l="Workflow">' + semaforoTesto(p.semaforo_workflow) + '</td></tr>';
+    });
+    h += '</tbody></table><div class="legenda"><span><i class="sem verde"></i>workflow regolari</span><span><i class="sem rosso"></i>almeno un errore nelle ultime 24 ore</span><span>— nessun workflow</span></div></div>';
+    return h;
+  }
+  function semaforoTesto(s){
+    if(s === 'rosso') return '<span style="display:flex;align-items:center;gap:6px"><i class="sem rosso"></i>errori</span>';
+    if(s === 'verde') return '<span style="display:flex;align-items:center;gap:6px"><i class="sem verde"></i>ok</span>';
+    return '—';
+  }
+  function kbox(l, q, cls, d){
+    return '<div class="kbox ' + (cls || '') + '"><div class="l">' + esc(l) + '</div><div class="q">' + esc(q) + '</div>' + (d ? '<div class="d">' + esc(d) + '</div>' : '') + '</div>';
+  }
+
+  // Vista di Alfonso e Marco: i miei (guida o passi miei) oppure tutti, con passi e workflow.
+  function vistaAttuale(){
+    let v = null;
+    try{ v = sessionStorage.getItem(VISTA_KEY); }catch(_){}
+    return v === 'tutti' ? 'tutti' : 'miei';
+  }
+  function cambiaVista(v){
+    try{ sessionStorage.setItem(VISTA_KEY, v); }catch(_){}
+    disegna();
+  }
+  function vistaSquadra(){
+    const io = nomeUtente(DATI.utente);
+    const vista = vistaAttuale();
+    const mio = p => p.guida === io || (p.passi || []).some(s => s.chi === io && s.stato !== 'fatto');
+    const tutti = DATI.progetti;
+    const ps = vista === 'miei' ? tutti.filter(mio) : tutti;
+    const attivi = ps.filter(p => p.stato === 'in corso' || p.stato === 'bloccato');
+    const altri = ps.filter(p => !(p.stato === 'in corso' || p.stato === 'bloccato'));
+    const passiMiei = tutti.flatMap(p => (p.passi || []).filter(s => s.chi === io && s.stato !== 'fatto'));
+    const ritardi = passiMiei.filter(inRitardo).length;
+    const wfVisti = ps.flatMap(p => p.workflow || []).concat(vista === 'tutti' ? (DATI.senza_progetto || []) : []);
+    const rossi = wfVisti.filter(w => w.semaforo === 'rosso');
+
+    let h = avvisiLettura();
+    h += '<div class="barra"><div class="seg" role="group" aria-label="Vista">' +
+      '<button aria-pressed="' + (vista === 'miei') + '" onclick="cambiaVista(\'miei\')">I miei</button>' +
+      '<button aria-pressed="' + (vista === 'tutti') + '" onclick="cambiaVista(\'tutti\')">Tutti</button></div>' + intestazione() + '</div>';
+    h += '<div class="kpi">' +
+      kbox(vista === 'miei' ? 'Miei in corso' : 'Progetti in corso', attivi.filter(p => p.stato === 'in corso').length, '') +
+      kbox('Passi da fare miei', passiMiei.length, '', 'in tutti i progetti') +
+      kbox('Passi miei in ritardo', ritardi, ritardi ? 'giallo' : '', 'chiusura prevista già passata') +
+      kbox('Workflow con errori', rossi.length, rossi.length ? 'rosso' : '', 'nelle ultime 24 ore') + '</div>';
+
+    if(rossi.length){
+      h += '<div class="avvisi"><strong>Workflow con errori nelle ultime 24 ore:</strong> ' +
+        rossi.map(w => esc(w.nome) + ' (' + w.errori_24h + ')').join(', ') + '</div>';
+    }
+
+    h += '<h2 class="ctit">' + (vista === 'miei' ? 'I miei progetti' : 'Tutti i progetti') + '</h2>';
+    if(!attivi.length) h += '<div class="empty">Nessun progetto in corso' + (vista === 'miei' ? ' a tuo nome' : '') + '.</div>';
+    attivi.forEach(p => { h += schedaProgetto(p, io); });
+
+    if(altri.length){
+      h += '<details class="card"><summary class="ctit" style="cursor:pointer;margin:0">In esercizio e chiusi (' + altri.length + ')</summary><div style="margin-top:14px">';
+      altri.forEach(p => { h += schedaProgetto(p, io); });
+      h += '</div></details>';
+    }
+
+    if(vista === 'tutti'){
+      const sp = DATI.senza_progetto || [];
+      h += '<div class="card"><div class="ctit-row"><h2 class="ctit">Workflow senza progetto</h2><span class="ctit-sub">attivi su n8n ma non citati da nessun progetto in Notion</span></div>';
+      h += sp.length ? '<div class="wf-list">' + sp.map(rigaWorkflow).join('') + '</div>' : '<div class="empty">Nessuno.</div>';
+      h += '</div>';
+    }
+    return h;
+  }
+  function rigaWorkflow(w){
+    const esito = w.ultima_esecuzione ? 'ultima ' + oraIt(w.ultima_esecuzione) + ' · ' + esc(w.ultimo_esito || '') : 'nessuna esecuzione recente';
+    const err = w.errori_24h ? ' · <b style="color:var(--danger)">' + w.errori_24h + ' errori in 24 ore</b>' : '';
+    return '<div class="wf"><i class="sem ' + esc(w.semaforo) + '"></i><div><div class="n">' + esc(w.nome) + '</div><div class="s">' + esito + err + '</div></div></div>';
+  }
+  function schedaProgetto(p, io){
+    const passi = p.passi || [];
+    const aperti = passi.filter(s => s.stato !== 'fatto');
+    const fatti = passi.filter(s => s.stato === 'fatto');
+    let h = '<article class="progetto ' + classe(p.stato) + '"><div class="p-head"><div>' +
+      '<h3 class="p-nome">' + esc(p.progetto) + '</h3><div class="tags">' +
+      (p.stato ? '<span class="tag stato-' + classe(p.stato) + '">' + esc(p.stato) + '</span>' : '') +
+      (p.natura ? '<span class="tag natura-' + classe(p.natura) + '">' + esc(p.natura) + '</span>' : '') +
+      (p.guida ? '<span class="tag">guida ' + esc(p.guida) + (p.guida === io ? ' (tu)' : '') + '</span>' : '') +
+      '</div></div>';
+    if(p.consegna_prevista || p.consegna_iniziale){
+      h += '<div class="consegna"><div class="eyebrow" style="margin:0 0 4px">Consegna</div><div class="q' + (scaduta(p) ? ' ritardo' : '') + '">' + esc(data(p.consegna_prevista)) + '</div>' +
+        (scaduta(p) ? '<div class="d ritardo">scaduta: data da aggiornare</div>' : '') +
+        '<div class="d">prima data ' + esc(data(p.consegna_iniziale)) + (p.slittamento_giorni != null ? ' · ' + slittamento(p.slittamento_giorni) : '') + '</div></div>';
+    }
+    h += '</div>';
+    if(p.cosa_serve) h += '<p class="cosa"><b>Cosa serve:</b> ' + esc(p.cosa_serve) + '</p>';
+    if(p.brief) h += '<details class="brief"><summary>Brief</summary><p>' + esc(p.brief) + (p.cartella ? '<br><code>' + esc(p.cartella) + '</code>' : '') + '</p></details>';
+    if((p.workflow || []).length){
+      h += '<div class="p-wf">' + p.workflow.map(w => '<span title="' + esc(w.ultima_esecuzione ? 'ultima esecuzione ' + oraIt(w.ultima_esecuzione) : 'nessuna esecuzione recente') + '"><i class="sem ' + esc(w.semaforo) + '"></i>' + esc(w.nome) + (w.errori_24h ? ' (' + w.errori_24h + ' errori)' : '') + '</span>').join('') + '</div>';
+    }
+    if(passi.length){
+      h += tabellaPassi(aperti, io);
+      if(fatti.length) h += '<details class="mostra-fatti"><summary class="ctit-sub" style="cursor:pointer">Passi fatti (' + fatti.length + ')</summary>' + tabellaPassi(fatti, io) + '</details>';
+    }
+    return h + '</article>';
+  }
+  function tabellaPassi(lista, io){
+    if(!lista.length) return '';
+    let h = '<table class="passi"><thead><tr><th>Passo</th><th>Chi</th><th>Stato</th><th>Chiusura</th></tr></thead><tbody>';
+    lista.forEach(s => {
+      const rit = inRitardo(s);
+      h += '<tr class="' + (s.chi === io ? 'mio ' : '') + classe(s.stato) + '"><td>' + esc(s.passo) +
+        (s.note ? '<div class="note">' + esc(s.note) + '</div>' : '') + '</td>' +
+        '<td data-l="Chi">' + esc(s.chi || '—') + '</td>' +
+        '<td data-l="Stato"><span class="st ' + classe(s.stato) + '">' + esc(s.stato || '—') + '</span></td>' +
+        '<td data-l="Chiusura">' + (rit ? '<span class="ritardo">' + esc(data(s.chiusura_prevista)) + ' · in ritardo</span>' : esc(data(s.chiusura_prevista))) +
+        (s.chiusura_iniziale && s.chiusura_iniziale !== s.chiusura_prevista ? '<div class="note">prima data ' + esc(dataBreve(s.chiusura_iniziale)) + '</div>' : '') + '</td></tr>';
+    });
+    return h + '</tbody></table>';
+  }
+
+  if(sessionStorage.getItem(AUTH_KEY)){ carica(); } else { mostraAccesso(); }
+</script>
+</body>
+</html>
