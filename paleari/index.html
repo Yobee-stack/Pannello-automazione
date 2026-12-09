@@ -151,11 +151,15 @@
     <p class="riepilogo" id="riepilogo"></p>
     <div class="avviso" id="avviso" role="status"></div>
     <section id="settimana"></section>
+    <section class="storico" id="dossier" style="display:none">
+      <h2>Dai dossier YoPie</h2>
+      <div id="dossierLista"></div>
+    </section>
     <section class="storico" id="storico" style="display:none">
       <h2>Settimane passate</h2>
       <div id="storicoLista"></div>
     </section>
-    <footer>Su LinkedIn scrivi tu: apri il profilo, incolla la nota d'invito e, quando accetta, il messaggio. Poi torna qui e segna com'è andata.</footer>
+    <footer>Su LinkedIn scrivi tu: apri il profilo, incolla la nota d'invito e, quando accetta, il messaggio. Per i dossier YoPie c'è anche l'email, da mandare dalla tua posta. Poi torna qui e segna com'è andata.</footer>
   <p class="firma-autore" style="font-size:12px;opacity:.7;margin:10px 0 0;letter-spacing:.02em;">Ideato e costruito da Alfonso Buonaiuto (2026). Dal 27/11/2026 lo gestisce Marco Donadei.</p>
   </main>
 </div>
@@ -187,6 +191,20 @@
     if(!trovata && !p.data_notizia) return '';
     const testo = trovata ? 'Trovata il ' + trovata + (p.data_notizia ? ' (' + p.data_notizia + ')' : '') : p.data_notizia;
     return '<p class="piccolo">' + esc(testo) + '</p>';
+  }
+  // Gli avvisi arrivano come testo: parti separate da " | ", e quelli del dossier a volte come lista JSON ["...", "..."].
+  function avvisiLista(s){
+    if(!s) return [];
+    const out = [];
+    String(s).split(' | ').forEach(parte => {
+      const t = parte.trim();
+      if(!t) return;
+      if(t.startsWith('[')){
+        try{ const a = JSON.parse(t); if(Array.isArray(a)){ a.forEach(x => { if(x) out.push(String(x)); }); return; } }catch(_){}
+      }
+      out.push(t);
+    });
+    return out;
   }
   function giorno(iso){ if(!iso) return ''; const d = new Date(iso); return isNaN(d) ? String(iso) : d.toLocaleDateString('it-IT', {timeZone:FUSO, day:'numeric', month:'long'}); }
   function paeseNome(p){ return p === 'IT' ? 'Italia' : (p === 'HU' ? 'Ungheria' : (p || '')); }
@@ -252,12 +270,17 @@
 
   // ---------- disegno ----------
   function disegna(){
-    const tutte = DATI.proposte;
+    const tutte = DATI.proposte.filter(p => p.origine !== 'dossier');
+    const dossier = DATI.proposte.filter(p => p.origine === 'dossier');
     const corrente = DATI.settimana_corrente;
     const questa = tutte.filter(p => p.settimana === corrente);
     const passate = tutte.filter(p => p.settimana !== corrente);
     const daDecidere = questa.filter(p => (p.stato || 'da proporre') === 'da proporre').length;
     const daSegnare = questa.filter(p => p.stato === 'approvata').length;
+    const dossierAperti = dossier.filter(p => !['inviata', 'scartata'].includes(p.stato || 'da proporre'))
+      .sort((a, b) => String(b.data_esecuzione || '').localeCompare(String(a.data_esecuzione || '')) || (b.id - a.id));
+    const dossierChiusi = dossier.filter(p => ['inviata', 'scartata'].includes(p.stato))
+      .sort((a, b) => String(b.data_esecuzione || '').localeCompare(String(a.data_esecuzione || '')) || (b.id - a.id));
 
     let r = '';
     if(!questa.length){ r = 'Per ora non ci sono proposte. Arrivano ogni lunedì mattina.'; }
@@ -267,7 +290,12 @@
       if(daSegnare) r += ' Approvate da segnare come inviate: <b>' + daSegnare + '</b>.';
       if(!daDecidere && !daSegnare) r += ' Hai deciso tutto, grazie.';
     }
+    if(dossierAperti.length) r += ' Dai dossier YoPie: <b>' + dossierAperti.length + '</b> da seguire.';
     document.getElementById('riepilogo').innerHTML = r;
+
+    document.getElementById('dossier').style.display = dossier.length ? 'block' : 'none';
+    document.getElementById('dossierLista').innerHTML = dossierAperti.map(scheda).join('') +
+      (dossierChiusi.length ? '<details class="sett"><summary>Dossier già decisi · ' + dossierChiusi.length + '</summary><div class="dentro">' + dossierChiusi.map(scheda).join('') + '</div></details>' : '');
 
     document.getElementById('settimana').innerHTML = questa.length
       ? questa.map(scheda).join('')
@@ -309,18 +337,28 @@
     const notizia = linkSicuro(p.link_notizia);
     const li = linkSicuro(p.link_linkedin);
     const fatta = (s === 'inviata' || s === 'scartata');
+    const dossier = p.origine === 'dossier';
     let h = '<article class="prop' + (fatta ? ' fatta' : '') + '" id="prop-' + id + '">';
     h += '<div class="testa"><div><h2 class="azienda">' + esc(p.azienda) + '</h2><div class="etichette">' +
       '<span class="tag">' + esc(paeseNome(p.paese)) + '</span>' +
       (p.lingua ? '<span class="tag">Testi ' + esc(lingua(p.lingua)) + '</span>' : '') +
       (p.gia_cliente ? '<span class="tag cliente">Già cliente</span>' : '') +
+      (dossier ? '<span class="tag">Dossier YoPie</span>' : '') +
       '</div></div>' + statoEtichetta(p) + '</div>';
 
     if(p.gia_cliente) h += '<div class="avviso-cliente"><b>Attenzione: è già cliente di Yobee</b> (è nella cartella clienti di Drive). Decidi tu se scrivere o lasciare stare.</div>';
 
-    h += '<div class="blocco"><h3>Perché adesso</h3><p>' +
-      (notizia ? '<a href="' + esc(notizia) + '" target="_blank" rel="noopener">' + esc(p.titolo_notizia || notizia) + '</a>' : esc(p.titolo_notizia || '')) +
-      '</p>' + dataNotizia(p) + '</div>';
+    if(dossier){
+      h += '<div class="blocco"><h3>Da dove viene</h3><p>Dossier YoPie' +
+        (p.richiesto_da ? ' chiesto da ' + esc(p.richiesto_da) : '') +
+        (p.data_esecuzione ? ', testi scritti il ' + esc(giorno(p.data_esecuzione)) : '') + '.</p></div>';
+      const avv = avvisiLista(p.avvisi);
+      if(avv.length) h += '<div class="blocco"><h3>Da sapere</h3>' + avv.map(a => '<p class="piccolo">· ' + esc(a) + '</p>').join('') + '</div>';
+    } else {
+      h += '<div class="blocco"><h3>Perché adesso</h3><p>' +
+        (notizia ? '<a href="' + esc(notizia) + '" target="_blank" rel="noopener">' + esc(p.titolo_notizia || notizia) + '</a>' : esc(p.titolo_notizia || '')) +
+        '</p>' + dataNotizia(p) + '</div>';
+    }
 
     h += '<div class="blocco"><h3>A chi scrivere</h3><p><span class="persona">' + esc(p.dm_nome) + '</span>' +
       (p.dm_ruolo ? ' — ' + esc(p.dm_ruolo) : '') + '</p>' +
@@ -331,6 +369,10 @@
 
     h += testoDaCopiare(id, 'nota', "1 · Nota d'invito (con la richiesta di collegamento)", p.nota_invito, true);
     h += testoDaCopiare(id, 'messaggio', '2 · Messaggio (quando accetta il collegamento)', p.messaggio, false);
+    if(p.oggetto_email || p.testo_email){
+      h += testoDaCopiare(id, 'oggetto', '3 · Email: oggetto', p.oggetto_email, false);
+      h += testoDaCopiare(id, 'email', '4 · Email: testo (dalla tua posta, se non è su LinkedIn o non accetta)', p.testo_email, false);
+    }
 
     h += '<div class="decidi">' + decisione(p, id, s) + '</div>';
     h += '</article>';
@@ -374,7 +416,8 @@
   // ---------- copia ----------
   async function copia(btn, id, chi){
     const p = DATI && DATI.proposte.find(x => Number(x.id) === id);
-    const testo = p ? (chi === 'nota' ? p.nota_invito : p.messaggio) || '' : '';
+    const campo = { nota: 'nota_invito', messaggio: 'messaggio', oggetto: 'oggetto_email', email: 'testo_email' }[chi];
+    const testo = p && campo ? p[campo] || '' : '';
     let ok = false;
     try{ await navigator.clipboard.writeText(testo); ok = true; }
     catch(_){
