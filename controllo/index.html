@@ -134,6 +134,8 @@
     background:var(--accent);color:var(--yb-navy);border:1px solid var(--accent);}
   .btn-az.riprendi{background:var(--warn);border-color:var(--warn);}
   .btn-az.manut{background:var(--danger);border-color:var(--danger);color:#fff;}
+  .btn-az.ampl{background:transparent;border-color:var(--warn);color:var(--warn);}
+  .btn-az.soccorso{background:transparent;border-color:var(--danger);color:#fff;}
   .btn-az:hover{filter:brightness(1.1);}
   table.passi td.az{text-align:right;width:1%;}
   .manut-riga{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;
@@ -237,6 +239,22 @@
       <div class="righe">
         <button class="btn-line" type="button" onclick="document.getElementById('finNuovo').close()">Annulla</button>
         <button class="btn-az" type="submit" id="nInvia">Crea il progetto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="fin" id="finAggiungi" aria-labelledby="aTitolo">
+    <form onsubmit="mandaAggiungi(event)">
+      <h2 id="aTitolo">Ampliamento</h2>
+      <p class="ctit-sub" id="aSub" style="margin:0 0 14px"></p>
+      <div class="campo"><label for="aProgetto">Quale progetto</label><select id="aProgetto" required></select></div>
+      <div class="campo"><label for="aCosa" id="aCosaLab">Cosa va fatto</label><textarea id="aCosa" maxlength="1900" required style="min-height:120px"></textarea><small id="aCosaAiuto"></small></div>
+      <div class="campo"><label for="aGuida">Chi lo guida</label><select id="aGuida"><option>Alfonso</option><option>Marco</option></select></div>
+      <div class="campo"><label for="aData">Entro quando</label><input id="aData" type="date" onclick="apriCalendario(this)"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
+      <p class="err" id="aErr" role="alert"></p>
+      <div class="righe">
+        <button class="btn-line" type="button" onclick="document.getElementById('finAggiungi').close()">Annulla</button>
+        <button class="btn-az" type="submit">Prepara il messaggio</button>
       </div>
     </form>
   </dialog>
@@ -361,7 +379,7 @@
   // Non ridisegna mentre una finestra e' aperta o un modulo e' in invio.
   function puoRicaricare(){
     return DATI && sessionStorage.getItem(AUTH_KEY) && !document.hidden && !invioInCorso &&
-      !document.getElementById('finestra').open && !document.getElementById('finNuovo').open;
+      !document.getElementById('finestra').open && !document.getElementById('finNuovo').open && !document.getElementById('finAggiungi').open;
   }
   document.addEventListener('visibilitychange', () => {
     if(puoRicaricare() && Date.now() - caricatoAlle > 30 * 1000) carica();
@@ -451,7 +469,9 @@
     h += '<div class="barra"><div class="seg" role="group" aria-label="Vista">' +
       '<button aria-pressed="' + (vista === 'miei') + '" onclick="cambiaVista(\'miei\')">I miei</button>' +
       '<button aria-pressed="' + (vista === 'tutti') + '" onclick="cambiaVista(\'tutti\')">Tutti</button></div>' +
-      '<div class="azioni"><button class="btn-az" type="button" onclick="apriNuovo()">+ Nuovo progetto</button>' + intestazione() + '</div></div>';
+      '<div class="azioni"><button class="btn-az" type="button" onclick="apriNuovo()">+ Nuovo progetto</button>' +
+      '<button class="btn-az ampl" type="button" onclick="apriAggiungi(\'ampliamento\')">+ Ampliamento</button>' +
+      '<button class="btn-az soccorso" type="button" onclick="apriAggiungi(\'pronto soccorso\')">+ Pronto soccorso</button>' + intestazione() + '</div></div>';
     h += '<div class="kpi">' +
       kbox(vista === 'miei' ? 'Miei in corso' : 'Progetti in corso', attivi.filter(p => p.stato === 'in corso').length, '') +
       kbox('Passi da fare miei', passiMiei.length, '', 'in tutti i progetti') +
@@ -680,6 +700,66 @@
     }finally{
       invioInCorso = false; btn.disabled = false; btn.textContent = 'Crea il progetto';
     }
+  }
+
+  // ---------- ampliamento e pronto soccorso di un progetto esistente ----------
+  // Non scrive in Notion: prepara il messaggio per una chat nuova. La chat fa il Desk senza domande
+  // (titolo, sezione Desk o Manutenzione, riga in "Passi e date"); la Scaletta poi aggiorna Notion.
+  const TIPI_AGGIUNGI = {
+    'ampliamento': { titolo: 'Ampliamento', sezione: 'Desk',
+      sub: 'Una funzione nuova per un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Desk.',
+      cosa: 'Cosa va aggiunto', aiuto: 'Scrivilo come lo diresti a voce: cosa deve fare in più e per chi.' },
+    'pronto soccorso': { titolo: 'Pronto soccorso', sezione: 'Manutenzione',
+      sub: 'Qualcosa si è rotto o non va in un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Manutenzione.',
+      cosa: 'Cosa non va', aiuto: 'Puoi incollare qui anche l\'allarme arrivato su Telegram.' }
+  };
+  let tipoAggiungi = 'ampliamento';
+  function apriAggiungi(tipo){
+    tipoAggiungi = tipo;
+    const t = TIPI_AGGIUNGI[tipo];
+    document.getElementById('aTitolo').textContent = t.titolo;
+    document.getElementById('aSub').textContent = t.sub;
+    document.getElementById('aCosaLab').textContent = t.cosa;
+    document.getElementById('aCosaAiuto').textContent = t.aiuto;
+    // prima i progetti in corso, poi gli altri; in ordine di nome
+    const ps = (DATI && DATI.progetti || []).slice().sort((a, b) => {
+      const va = (a.stato === 'in corso' || a.stato === 'bloccato') ? 0 : 1, vb = (b.stato === 'in corso' || b.stato === 'bloccato') ? 0 : 1;
+      return va - vb || a.progetto.localeCompare(b.progetto, 'it');
+    });
+    const nomi = [...new Set(ps.map(p => p.progetto))];
+    document.getElementById('aProgetto').innerHTML = '<option value="">Scegli il progetto…</option>' +
+      nomi.map(n => '<option>' + esc(n) + '</option>').join('');
+    document.getElementById('aProgetto').onchange = e => {
+      const p = ps.find(x => x.progetto === e.target.value);
+      if(p && (p.guida === 'Alfonso' || p.guida === 'Marco')) document.getElementById('aGuida').value = p.guida;
+    };
+    document.getElementById('aCosa').value = '';
+    document.getElementById('aGuida').value = nomeUtente(DATI.utente);
+    const d = document.getElementById('aData'); d.value = ''; d.min = oggiRoma();
+    document.getElementById('aErr').textContent = '';
+    document.getElementById('finAggiungi').showModal();
+    document.getElementById('aProgetto').focus();
+  }
+  function mandaAggiungi(e){
+    e.preventDefault();
+    const err = document.getElementById('aErr'), t = TIPI_AGGIUNGI[tipoAggiungi];
+    const progetto = document.getElementById('aProgetto').value;
+    const cosa = document.getElementById('aCosa').value.trim();
+    const guida = document.getElementById('aGuida').value;
+    const entro = document.getElementById('aData').value;
+    if(!progetto){ err.textContent = 'Scegli il progetto.'; return; }
+    if(cosa.length < 10){ err.textContent = 'Scrivi cosa va fatto: almeno una frase.'; return; }
+    document.getElementById('finAggiungi').close();
+    const soccorso = tipoAggiungi === 'pronto soccorso';
+    apriAzione(registra({
+      titolo: t.titolo + ' · ' + progetto, dove: 'in una chat nuova',
+      nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande, mette la chat in ' + t.sezione + ' e aggiunge il passo alla scaletta.',
+      testo: t.titolo + ' · ' + progetto + '\n' +
+        'Cosa: ' + cosa + '\n' +
+        'Chi lo guida: ' + guida + '\n' +
+        'Entro quando: ' + (entro ? data(entro) : 'da stimare') +
+        (soccorso ? '\nGuarda prima cosa si è rotto (esecuzioni n8n, allarmi) e dimmelo, prima di cambiare qualcosa.' : '')
+    }));
   }
 
   if(sessionStorage.getItem(AUTH_KEY)){ carica(); } else { mostraAccesso(); }
