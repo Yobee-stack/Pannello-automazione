@@ -890,12 +890,12 @@
 
   // ---------- ampliamento e manutenzione di un progetto esistente ----------
   // Non scrive in Notion: prepara il messaggio per una chat nuova. La chat fa il Desk senza domande
-  // (titolo, sezione Desk o Manutenzione, riga in "Passi e date"); la Scaletta poi aggiorna Notion.
+  // (titolo, sezione del progetto o Manutenzione, riga in "Passi e date"); la Scaletta poi aggiorna Notion.
   const TIPI_AGGIUNGI = {
-    'ampliamento': { titolo: 'Ampliamento', sezione: 'Desk',
-      sub: 'Una funzione nuova per un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Desk.',
+    'ampliamento': { titolo: 'Ampliamento', sezione: 'nella sezione del suo progetto',
+      sub: 'Una funzione nuova per un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione del suo progetto.',
       cosa: 'Cosa va aggiunto', aiuto: 'Scrivilo come lo diresti a voce: cosa deve fare in più e per chi.' },
-    'manutenzione': { titolo: 'Manutenzione', sezione: 'Manutenzione',
+    'manutenzione': { titolo: 'Manutenzione', sezione: 'nella sezione Manutenzione',
       sub: 'Qualcosa si è rotto o non va in un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Manutenzione.',
       cosa: 'Cosa non va', aiuto: 'Puoi incollare qui anche l\'allarme arrivato su Telegram.' }
   };
@@ -939,7 +939,7 @@
     const soccorso = tipoAggiungi === 'manutenzione';
     apriAzione(registra({
       titolo: t.titolo + ' · ' + progetto, dove: 'in una chat nuova',
-      nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande, mette la chat in ' + t.sezione + ' e aggiunge il passo alla scaletta.',
+      nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande, mette la chat ' + t.sezione + ' e aggiunge il passo alla scaletta.',
       testo: t.titolo + ' · ' + progetto + '\n' +
         'Cosa: ' + cosa + '\n' +
         'Chi lo guida: ' + guida + '\n' +
