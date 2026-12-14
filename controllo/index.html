@@ -100,7 +100,7 @@
   .ruoli{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px;color:var(--muted);}
   .ruoli .r-lab{opacity:.8;}
   .ruoli .ruolo{color:var(--text);}
-  .ruoli.vuoti{color:var(--warn);}
+  .ruoli.vuoti{color:var(--warn);} .btn-ruoli{font-family:var(--font);font-size:12px;font-weight:600;background:transparent;border:1px solid var(--border-strong);color:var(--text);border-radius:999px;padding:2px 10px;cursor:pointer;margin-left:4px;} .btn-ruoli:hover{border-color:var(--text);}
   .tag.natura-ampliamento{border-color:var(--warn);color:var(--warn);}
   .consegna{text-align:right;}
   .consegna .q{font-family:var(--display);font-size:26px;line-height:1;}
@@ -247,6 +247,8 @@
       <div class="campo"><label for="nNome">Nome del progetto</label><input id="nNome" maxlength="80" required></div>
       <div class="campo"><label for="nBrief">Brief: cosa deve fare</label><textarea id="nBrief" maxlength="1900" required style="min-height:120px"></textarea><small>Scrivilo come lo diresti a voce: a chi serve e cosa deve fare.</small></div>
       <div class="campo"><label for="nGuida">Chi lo guida</label><select id="nGuida"><option>Alfonso</option><option>Marco</option></select></div>
+      <div class="campo"><label for="nCostruisce">Chi lo costruisce</label><select id="nCostruisce"><option value="">da decidere</option><option>Alfonso</option><option>Marco</option></select><small>Riceve gli allarmi quando un workflow del progetto si rompe.</small></div>
+      <div class="campo"><label for="nCollauda">Chi lo collauda</label><select id="nCollauda"><option value="">da decidere</option><option>Alfonso</option><option>Marco</option></select></div>
       <div class="campo"><label for="nData">Entro quando</label><input id="nData" type="date" onclick="apriCalendario(this)"><small>Se non lo sai, lascia vuoto: vale "da stimare".</small></div>
       <div class="campo"><label for="nFile">Allega un file (se serve)</label><input id="nFile" type="file" accept=".pdf,.md,.markdown,.txt,application/pdf,text/markdown,text/plain"><small>Per esempio l'handoff di un altro progetto. PDF, Markdown (.md) o testo (.txt), fino a 5 MB. Finisce in Notion e Claude lo legge da lì.</small></div>
       <p class="err" id="nErr" role="alert"></p>
@@ -269,6 +271,20 @@
       <div class="righe">
         <button class="btn-line" type="button" onclick="document.getElementById('finAggiungi').close()">Annulla</button>
         <button class="btn-az" type="submit">Prepara il messaggio</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="fin" id="finRuoli" aria-labelledby="ruoliTitolo">
+    <form onsubmit="salvaRuoli(event)">
+      <h2 id="ruoliTitolo">Ruoli</h2>
+      <p class="ctit-sub" id="ruoliProgetto" style="margin:0 0 14px"></p>
+      <div class="campo"><label for="rCostruisce">Chi costruisce</label><select id="rCostruisce"><option value="">da decidere</option><option>Alfonso</option><option>Marco</option></select><small>Riceve gli allarmi quando un workflow del progetto si rompe.</small></div>
+      <div class="campo"><label for="rCollauda">Chi collauda</label><select id="rCollauda"><option value="">da decidere</option><option>Alfonso</option><option>Marco</option></select><small>Può essere la stessa persona.</small></div>
+      <p class="err" id="rErr" role="alert"></p>
+      <div class="righe">
+        <button class="btn-line" type="button" onclick="document.getElementById('finRuoli').close()">Lascia stare</button>
+        <button class="btn-az" type="submit" id="rInvia">Salva in Notion</button>
       </div>
     </form>
   </dialog>
@@ -408,7 +424,7 @@
   // Non ridisegna mentre una finestra e' aperta o un modulo e' in invio.
   function puoRicaricare(){
     return DATI && sessionStorage.getItem(AUTH_KEY) && !document.hidden && !invioInCorso &&
-      !document.getElementById('finestra').open && !document.getElementById('finNuovo').open && !document.getElementById('finAggiungi').open;
+      !document.getElementById('finestra').open && !document.getElementById('finNuovo').open && !document.getElementById('finAggiungi').open && !document.getElementById('finRuoli').open;
   }
   document.addEventListener('visibilitychange', () => {
     if(puoRicaricare() && Date.now() - caricatoAlle > 30 * 1000) carica();
@@ -571,9 +587,51 @@
   function nomeNatura(n){ return n === 'pronto soccorso' ? 'manutenzione' : n; }
   // Ruoli del progetto, decisi all'inizio: chi costruisce (riceve gli allarmi) e chi collauda.
   function rigaRuoli(p, io){
-    if(!p.costruisce && !p.collauda) return '<div class="ruoli vuoti">ruoli da decidere: chi costruisce e chi collauda</div>';
+    // Alfonso e Marco cambiano i ruoli dal Pannello (fetta 10); Davide li vede soltanto.
+    const puo = p.id && /^[0-9a-f]{32}$|^[a-z0-9-]{1,80}$/.test(p.id) && (DATI.utente === 'alfonso' || DATI.utente === 'marco');
+    const btn = puo ? '<button class="btn-ruoli" type="button" onclick="apriRuoli(\'' + esc(p.id) + '\')">' + ((p.costruisce || p.collauda) ? 'Cambia' : 'Decidi i ruoli') + '</button>' : '';
+    if(!p.costruisce && !p.collauda) return '<div class="ruoli vuoti">ruoli da decidere: chi costruisce e chi collauda' + btn + '</div>';
     const r = (lab, chi) => '<span class="ruolo"><span class="r-lab">' + lab + '</span> ' + (chi ? esc(chi) + (chi === io ? ' (tu)' : '') : '<i>da decidere</i>') + '</span>';
-    return '<div class="ruoli">' + r('🔧 costruisce', p.costruisce) + r('✅ collauda', p.collauda) + '</div>';
+    return '<div class="ruoli">' + r('🔧 costruisce', p.costruisce) + r('✅ collauda', p.collauda) + btn + '</div>';
+  }
+  // ---------- ruoli: si scrivono in Notion con il workflow "Pannello di Controllo - Ruoli" ----------
+  let ruoliId = null;
+  function apriRuoli(id){
+    const p = (DATI.progetti || []).find(x => x.id === id);
+    if(!p) return;
+    ruoliId = id;
+    document.getElementById('ruoliProgetto').textContent = p.progetto;
+    document.getElementById('rCostruisce').value = p.costruisce || '';
+    document.getElementById('rCollauda').value = p.collauda || '';
+    document.getElementById('rErr').textContent = '';
+    document.getElementById('finRuoli').showModal();
+  }
+  // Manda i ruoli a n8n. Ritorna {ok, errore}.
+  async function mandaRuoli(id, costruisce, collauda){
+    try{
+      const res = await fetch(N8N_BASE + '/webhook/pannello-ruoli-' + encodeURIComponent(DATI.utente), {
+        method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, authHeader()),
+        body: JSON.stringify({ id: id, costruisce: costruisce || null, collauda: collauda || null }), cache: 'no-store'
+      });
+      let d = null;
+      try{ d = await res.json(); }catch(_){ d = null; }
+      if(res.status === 401 || res.status === 403) return { ok: false, errore: 'Accesso scaduto: esci e rientra.' };
+      if(!res.ok || !d || !d.ok) return { ok: false, errore: (d && d.errore) ? d.errore : 'Non è andato: risposta ' + res.status + '. Riprova tra poco.' };
+      return { ok: true };
+    }catch(_){
+      return { ok: false, errore: 'n8n non raggiungibile: i ruoli non sono stati salvati. Riprova tra poco.' };
+    }
+  }
+  async function salvaRuoli(e){
+    e.preventDefault();
+    if(invioInCorso || !ruoliId) return;
+    const err = document.getElementById('rErr'), btn = document.getElementById('rInvia');
+    invioInCorso = true; btn.disabled = true; btn.textContent = 'Salvo…'; err.textContent = '';
+    const r = await mandaRuoli(ruoliId, document.getElementById('rCostruisce').value, document.getElementById('rCollauda').value);
+    invioInCorso = false; btn.disabled = false; btn.textContent = 'Salva in Notion';
+    if(!r.ok){ err.textContent = r.errore; return; }
+    document.getElementById('finRuoli').close();
+    carica();
   }
   function schedaProgetto(p, io){
     const passi = p.passi || [];
@@ -786,13 +844,21 @@
         return;
       }
       if(!res.ok || !d || !d.ok){ err.textContent = (d && d.errore) ? d.errore : 'Non è andato: risposta ' + res.status + '. Riprova tra poco.'; return; }
+      const nC = document.getElementById('nCostruisce').value, nK = document.getElementById('nCollauda').value;
+      let notaRuoli = '';
+      if((nC || nK) && d.id){
+        const rr = await mandaRuoli(d.id, nC, nK);
+        notaRuoli = rr.ok ? ' Ruoli salvati: costruisce ' + (nC || 'da decidere') + ', collauda ' + (nK || 'da decidere') + '.'
+                          : ' Attenzione: i ruoli non sono stati salvati (' + rr.errore + '). Decidili dal bottone sul progetto.';
+      }
       document.getElementById('finNuovo').close();
       apriAzione(registra({
         titolo: 'Progetto creato', dove: 'in una chat nuova',
-        nota: 'La riga è già in Notion' + (d.allegato ? ', con l\'allegato' : '') + '. Claude crea cartella e scaletta, senza farti domande.',
+        nota: 'La riga è già in Notion' + (d.allegato ? ', con l\'allegato' : '') + '. Claude crea cartella e scaletta, senza farti domande.' + notaRuoli,
         testo: 'Progetto nuovo · ' + d.progetto + '\n' +
           'Cosa: ' + corpo.brief + '\n' +
           'Chi lo guida: ' + d.guida + '\n' +
+          'Chi lo costruisce: ' + (nC || 'da decidere') + ' · chi lo collauda: ' + (nK || 'da decidere') + '\n' +
           'Entro quando: ' + (d.consegna ? data(d.consegna) : 'da stimare') + '\n' +
           'La riga in Notion l\'ha già creata il Pannello: ' + d.url + '. Usa quella e non crearne un\'altra.' +
           (d.allegato ? '\nAllegato: ' + d.allegato + ', nella colonna "Allegati" di quella riga. Scaricalo da Notion, leggilo prima di cominciare e salvane una copia nella cartella del progetto (00-input/).' : '')
