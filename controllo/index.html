@@ -115,9 +115,10 @@
   table.passi td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top;}
   table.passi tr.mio td:first-child{box-shadow:inset 3px 0 0 var(--accent);}
   table.passi tr.fatto td{color:var(--muted);}
+  table.passi tr.annullato td{color:var(--muted);}
   table.passi .note{font-size:12.5px;color:var(--muted);margin-top:3px;}
   .st{font-weight:700;font-size:12.5px;white-space:nowrap;}
-  .st.in-corso{color:var(--accent);} .st.bloccato{color:var(--danger);} .st.da-fare{color:var(--soft);} .st.fatto{color:var(--muted);}
+  .st.in-corso{color:var(--accent);} .st.bloccato{color:var(--danger);} .st.da-fare{color:var(--soft);} .st.fatto{color:var(--muted);} .st.annullato{color:var(--muted);font-style:italic;}
   .ritardo{color:var(--warn);font-weight:700;}
   .mostra-fatti{margin-top:10px;}
 
@@ -136,7 +137,9 @@
   .btn-az.manut{background:var(--danger);border-color:var(--danger);color:#fff;}
   .btn-az.ampl{background:transparent;border-color:var(--warn);color:var(--warn);}
   .btn-az.soccorso{background:transparent;border-color:var(--danger);color:#fff;}
+  .btn-az.annulla{background:transparent;border-color:var(--border-strong);color:var(--muted);}
   .btn-az:hover{filter:brightness(1.1);}
+  table.passi td.az .btn-az + .btn-az{margin-left:6px;}
   table.passi td.az{text-align:right;width:1%;}
   .manut-riga{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;
     border:1px solid color-mix(in srgb,var(--danger) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:13.5px;}
@@ -259,6 +262,18 @@
     </form>
   </dialog>
 
+  <dialog class="fin" id="finAnnulla" aria-labelledby="annullaTitolo">
+    <form onsubmit="confermaAnnulla(event)">
+      <h2 id="annullaTitolo">Annulla il passo</h2>
+      <p class="ctit-sub" id="annullaPasso" style="margin:0 0 14px"></p>
+      <div class="campo"><label for="aMotivo">Perché si annulla</label><textarea id="aMotivo" maxlength="300" required style="min-height:80px"></textarea><small>Una riga: per esempio "si è presa un'altra strada, diventerà un ampliamento".</small></div>
+      <div class="righe">
+        <button class="btn-line" type="button" onclick="document.getElementById('finAnnulla').close()">Lascia stare</button>
+        <button class="btn-az" type="submit">Prepara il messaggio</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="fin" id="finestra" aria-labelledby="finTitolo">
     <h2 id="finTitolo"></h2>
     <ol id="finPassi"></ol>
@@ -301,7 +316,9 @@
     if(n === 0) return '<span>data mai spostata</span>';
     return n > 0 ? '<span class="slitta su">+' + n + ' gg</span>' : '<span class="slitta giu">−' + Math.abs(n) + ' gg</span>';
   }
-  function inRitardo(p){ return p.stato !== 'fatto' && p.chiusura_prevista && p.chiusura_prevista < oggiRoma(); }
+  // un passo fatto o annullato e' chiuso: non conta come aperto ne' in ritardo
+  function chiuso(s){ return s.stato === 'fatto' || s.stato === 'annullato'; }
+  function inRitardo(p){ return !chiuso(p) && p.chiusura_prevista && p.chiusura_prevista < oggiRoma(); }
   // consegna del progetto passata ma il progetto non e' chiuso: la data in Notion va aggiornata
   function scaduta(p){ return (p.stato === 'in corso' || p.stato === 'bloccato') && p.consegna_prevista && p.consegna_prevista < oggiRoma(); }
   function nomeUtente(u){ return u ? u.charAt(0).toUpperCase() + u.slice(1) : ''; }
@@ -456,12 +473,12 @@
   function vistaSquadra(){
     const io = nomeUtente(DATI.utente);
     const vista = vistaAttuale();
-    const mio = p => p.guida === io || (p.passi || []).some(s => s.chi === io && s.stato !== 'fatto');
+    const mio = p => p.guida === io || (p.passi || []).some(s => s.chi === io && !chiuso(s));
     const tutti = DATI.progetti;
     const ps = vista === 'miei' ? tutti.filter(mio) : tutti;
     const attivi = ps.filter(p => p.stato === 'in corso' || p.stato === 'bloccato');
     const altri = ps.filter(p => !(p.stato === 'in corso' || p.stato === 'bloccato'));
-    const passiMiei = tutti.flatMap(p => (p.passi || []).filter(s => s.chi === io && s.stato !== 'fatto'));
+    const passiMiei = tutti.flatMap(p => (p.passi || []).filter(s => s.chi === io && !chiuso(s)));
     const ritardi = passiMiei.filter(inRitardo).length;
     const wfVisti = ps.flatMap(p => p.workflow || []).concat(vista === 'tutti' ? (DATI.senza_progetto || []) : []);
     const rossi = wfVisti.filter(w => w.semaforo === 'rosso');
@@ -509,8 +526,9 @@
   }
   function schedaProgetto(p, io){
     const passi = p.passi || [];
-    const aperti = passi.filter(s => s.stato !== 'fatto');
-    const fatti = passi.filter(s => s.stato === 'fatto');
+    const aperti = passi.filter(s => !chiuso(s));
+    const fatti = passi.filter(chiuso);
+    const annullati = fatti.filter(s => s.stato === 'annullato').length;
     let h = '<article class="progetto ' + classe(p.stato) + '"><div class="p-head"><div>' +
       '<h3 class="p-nome">' + esc(p.progetto) + '</h3><div class="tags">' +
       (p.stato ? '<span class="tag stato-' + classe(p.stato) + '">' + esc(p.stato) + '</span>' : '') +
@@ -532,7 +550,7 @@
     }
     if(passi.length){
       h += tabellaPassi(aperti, io, p);
-      if(fatti.length) h += '<details class="mostra-fatti"><summary class="ctit-sub" style="cursor:pointer">Passi fatti (' + fatti.length + ')</summary>' + tabellaPassi(fatti, io, p) + '</details>';
+      if(fatti.length) h += '<details class="mostra-fatti"><summary class="ctit-sub" style="cursor:pointer">' + (annullati ? 'Passi fatti o annullati (' : 'Passi fatti (') + fatti.length + ')</summary>' + tabellaPassi(fatti, io, p) + '</details>';
     }
     return h + '</article>';
   }
@@ -559,9 +577,24 @@
   function righeNote(s){ return s.note ? 'Note: ' + s.note + '\n' : ''; }
 
   // Solo sui passi miei e aperti: in ritardo -> Riprendi; in corso o da fare -> Vai avanti; bloccato -> niente.
+  // Su tutti i passi miei aperti (anche bloccati) c'e' anche Annulla: si chiede il motivo, poi il messaggio per la Brief.
   function bottonePasso(p, s, io){
-    if(s.chi !== io || s.stato === 'fatto' || s.stato === 'bloccato') return '';
+    if(s.chi !== io || chiuso(s)) return '';
     const cartella = p.cartella ? p.cartella.replace(/\/?$/, '/') + 'SCALETTA.md' : 'la scaletta del progetto';
+    return bottoneAvanti(p, s, cartella) + bottone('annulla', 'Annulla', registra({
+      chiave: 'passo|' + p.progetto + '|' + s.passo,
+      titolo: 'Annulla il passo', dove: 'nella chat Brief di ' + p.progetto, chiediMotivo: true,
+      passo: s.passo, progetto: p.progetto,
+      testoConMotivo: motivo => 'Dal Pannello · ' + p.progetto + ' · Annulla il passo\n' +
+        'Passo: ' + s.passo + ' (' + (s.stato || 'senza stato') + (s.chiusura_prevista ? ', chiusura prevista ' + data(s.chiusura_prevista) : '') + ')\n' +
+        'Motivo: ' + motivo + '\n' + righeNote(s) +
+        'Leggi ' + cartella + ' e annulla questo passo: fai mettere dalla chat Scaletta lo Stato "annullato" nella scaletta e in Notion, ' +
+        'con nelle Note "ANNULLATO il ' + dataBreve(oggiRoma()) + ': ' + motivo + '" davanti alle note di prima (non cancellare la storia). ' +
+        'Se la strada nuova è un lavoro da fare, dimmelo: lo apriamo con "+ Ampliamento".'
+    }));
+  }
+  function bottoneAvanti(p, s, cartella){
+    if(s.stato === 'bloccato') return '';
     if(inRitardo(s)){
       return bottone('riprendi', 'Riprendi', registra({
         chiave: 'passo|' + p.progetto + '|' + s.passo,
@@ -608,6 +641,24 @@
       a = AZIONI.find(x => x.chiave === chiave && x.titolo === titolo);
       if(!a){ avvisoAzione('Nel frattempo è cambiato', 'Ho ricaricato i dati: questo passo non è più da fare (o il workflow non ha più errori). Il Pannello adesso è aggiornato.'); return; }
     }
+    if(a.chiediMotivo){
+      AZIONE_ANNULLA = a;
+      document.getElementById('annullaPasso').textContent = a.progetto + ' · ' + a.passo;
+      document.getElementById('aMotivo').value = '';
+      document.getElementById('finAnnulla').showModal();
+      return;
+    }
+    mostraMessaggio(a);
+  }
+  let AZIONE_ANNULLA = null;
+  function confermaAnnulla(e){
+    e.preventDefault();
+    const motivo = document.getElementById('aMotivo').value.replace(/\s+/g, ' ').trim();
+    if(!motivo || !AZIONE_ANNULLA) return;
+    document.getElementById('finAnnulla').close();
+    mostraMessaggio(Object.assign({}, AZIONE_ANNULLA, { testo: AZIONE_ANNULLA.testoConMotivo(motivo) }));
+  }
+  function mostraMessaggio(a){
     document.getElementById('finTitolo').textContent = a.titolo;
     const passi = ['Copia il messaggio qui sotto.', 'Apri Claude e vai ' + a.dove + '.', 'Incollalo e invia.'];
     document.getElementById('finPassi').innerHTML = passi.map((t, k) => '<li' + (k === 0 ? ' id="finPrimo"' : '') + '>' + esc(t) + '</li>').join('') +
