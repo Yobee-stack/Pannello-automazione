@@ -159,6 +159,13 @@
   dialog.fin .err a{color:var(--danger);}
   .btn-az:disabled{opacity:.55;cursor:wait;}
   .empty{text-align:center;padding:30px 20px;color:var(--soft);font-size:14px;background:var(--panel);border:1px dashed var(--border-strong);border-radius:16px;}
+  .allarmi{border:1px solid var(--danger);background:color-mix(in srgb,var(--danger) 8%,transparent);border-radius:16px;padding:14px 16px;margin-bottom:18px;}
+  .allarmi .ctit{margin:0 0 8px;}
+  .allarme{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border);}
+  .allarme:first-of-type{border-top:none;}
+  .allarme .n{font-weight:700;overflow-wrap:anywhere;}
+  .allarme .s{font-size:13.5px;color:var(--soft);margin-top:3px;overflow-wrap:anywhere;}
+  @media (max-width:600px){ .allarme{flex-direction:column;} }
   .errbox{border:1px solid var(--danger);color:var(--danger);border-radius:16px;padding:14px 16px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:14px;margin-bottom:18px;}
   footer{font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px;margin-top:30px;}
 
@@ -393,6 +400,7 @@
     let h = '';
     if(e.notion) h += '<div class="errbox"><b>Notion non letto:</b> ' + esc(e.notion) + '. I progetti non si vedono; l\'allarme è già partito al Vigile.</div>';
     if(e.n8n) h += '<div class="avvisi"><strong>n8n non letto:</strong> ' + esc(e.n8n) + '. I progetti ci sono, lo stato dei workflow no.</div>';
+    if(e.allarmi && DATI.utente !== 'davide') h += '<div class="avvisi"><strong>Allarmi non letti:</strong> ' + esc(e.allarmi) + '. Gli allarmi aperti non si vedono: guarda il gruppo Telegram.</div>';
     return h;
   }
   function intestazione(){
@@ -479,6 +487,8 @@
       kbox('Passi miei in ritardo', ritardi, ritardi ? 'giallo' : '', 'chiusura prevista già passata') +
       kbox('Workflow con errori', rossi.length, rossi.length ? 'rosso' : '', 'nelle ultime 24 ore') + '</div>';
 
+    h += riquadroAllarmi(io, vista);
+
     if(rossi.length){
       h += '<div class="avvisi"><strong>Workflow con errori nelle ultime 24 ore:</strong> ' +
         rossi.map(w => esc(w.nome) + ' (' + w.errori_24h + ')').join(', ') + '</div>';
@@ -501,6 +511,35 @@
       h += '</div>';
     }
     return h;
+  }
+  // Allarmi aperti (database Notion "Allarmi"): in "I miei" quelli dei progetti che costruisco io,
+  // piu' quelli senza progetto o senza "Costruisce" (cosi' non se ne perde nessuno); in "Tutti" tutti.
+  let ALLARMI_VISTI = [];
+  function riquadroAllarmi(io, vista){
+    const tutti = Array.isArray(DATI.allarmi) ? DATI.allarmi : [];
+    ALLARMI_VISTI = vista === 'tutti' ? tutti : tutti.filter(a => !a.costruisce || a.costruisce === io);
+    if(!ALLARMI_VISTI.length) return '';
+    let h = '<div class="allarmi"><h2 class="ctit">Allarmi da sistemare (' + ALLARMI_VISTI.length + ')</h2>';
+    ALLARMI_VISTI.forEach((a, i) => {
+      const chi = a.costruisce ? (a.costruisce === io ? 'costruisci tu' : 'costruisce ' + a.costruisce) : 'nessuno ha "Costruisce"';
+      h += '<div class="allarme"><div><div class="n">' + esc(a.allarme || a.workflow || 'Allarme') + '</div>' +
+        '<div class="s">' + esc(oraIt(a.quando)) + ' · ' + esc(chi) + (a.workflow ? ' · ' + esc(a.workflow) : '') + '</div>' +
+        (a.cosa ? '<div class="s">' + esc(a.cosa) + '</div>' : '') + '</div>' +
+        '<button class="btn-az soccorso" type="button" onclick="apriAllarme(' + i + ')">🛠 Apri manutenzione</button></div>';
+    });
+    return h + '</div>';
+  }
+  // Il bottone apre qui la finestra Pronto soccorso, con progetto e testo presi dal "Link manutenzione"
+  // (solo i parametri: la pagina non va a nessun indirizzo scritto in Notion). Senza link usa i campi dell'allarme.
+  function apriAllarme(i){
+    const a = ALLARMI_VISTI[i];
+    if(!a) return;
+    let progetto = a.progetto || '', cosa = a.cosa || '';
+    try{
+      const q = new URL(a.link).searchParams;
+      if(q.has('manutenzione')){ progetto = q.get('manutenzione') || progetto; cosa = q.get('cosa') || cosa; }
+    }catch(_){}
+    compilaManutenzione(progetto, cosa);
   }
   function rigaWorkflow(w){
     const esito = w.ultima_esecuzione ? 'ultima ' + oraIt(w.ultima_esecuzione) + ' · ' + esc(w.ultimo_esito || '') : 'nessuna esecuzione recente';
@@ -784,16 +823,21 @@
     daLinkFatto = true;
     togliParametriLink();
     if(document.getElementById('finestra').open || document.getElementById('finNuovo').open) return;
+    compilaManutenzione(DA_LINK.progetto, DA_LINK.cosa);
+  }
+  // Apre la finestra Pronto soccorso gia' compilata: progetto dall'elenco, cosa, guida del progetto, entro oggi.
+  function compilaManutenzione(progettoRicevuto, cosaRicevuta){
+    const nome = String(progettoRicevuto || '').replace(/\s+/g, ' ').trim().slice(0, 100);
     apriAggiungi('pronto soccorso');
     const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
     const sel = document.getElementById('aProgetto');
-    const opz = [...sel.options].find(o => o.value && norm(o.value) === norm(DA_LINK.progetto));
-    let cosa = DA_LINK.cosa;
+    const opz = [...sel.options].find(o => o.value && norm(o.value) === norm(nome));
+    let cosa = String(cosaRicevuta || '').trim();
     if(opz){
       sel.value = opz.value;
       sel.onchange({ target: sel });
-    }else if(DA_LINK.progetto){
-      cosa = 'Progetto "' + DA_LINK.progetto + '" (non trovato nell\'elenco). ' + cosa;
+    }else if(nome){
+      cosa = 'Progetto "' + nome + '" (non trovato nell\'elenco). ' + cosa;
     }
     document.getElementById('aCosa').value = cosa.slice(0, 300);
     document.getElementById('aData').value = oggiRoma();
