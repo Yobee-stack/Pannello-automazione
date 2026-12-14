@@ -96,7 +96,11 @@
   .tag.stato-in-corso{border-color:var(--accent-line);color:var(--accent);}
   .tag.stato-bloccato{border-color:var(--danger);color:var(--danger);}
   .tag.stato-in-esercizio{color:var(--soft);}
-  .tag.natura-pronto-soccorso{border-color:var(--danger);color:#fff;background:color-mix(in srgb,var(--danger) 22%,transparent);}
+  .tag.natura-pronto-soccorso,.tag.natura-manutenzione{border-color:var(--danger);color:#fff;background:color-mix(in srgb,var(--danger) 22%,transparent);}
+  .ruoli{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:13px;color:var(--muted);}
+  .ruoli .r-lab{opacity:.8;}
+  .ruoli .ruolo{color:var(--text);}
+  .ruoli.vuoti{color:var(--warn);}
   .tag.natura-ampliamento{border-color:var(--warn);color:var(--warn);}
   .consegna{text-align:right;}
   .consegna .q{font-family:var(--display);font-size:26px;line-height:1;}
@@ -448,7 +452,7 @@
     if(!ps.length){ return h + '<div class="empty">Nessun progetto in corso.</div>'; }
     h += '<div class="card"><h2 class="ctit">I progetti</h2><table class="sintesi"><thead><tr><th>Progetto</th><th>Guida</th><th>Stato</th><th>Consegna</th><th>Rispetto alla prima data</th><th>Cosa serve</th><th>Workflow</th></tr></thead><tbody>';
     ps.forEach(p => {
-      h += '<tr><td class="nome">' + esc(p.progetto) + (p.natura && p.natura !== 'progetto' ? ' <span class="tag natura-' + classe(p.natura) + '">' + esc(p.natura) + '</span>' : '') + '</td>' +
+      h += '<tr><td class="nome">' + esc(p.progetto) + (p.natura && p.natura !== 'progetto' ? ' <span class="tag natura-' + classe(nomeNatura(p.natura)) + '">' + esc(nomeNatura(p.natura)) + '</span>' : '') + '</td>' +
         '<td data-l="Guida">' + esc(p.guida || '—') + '</td>' +
         '<td data-l="Stato"><span class="st ' + classe(p.stato) + '">' + esc(p.stato || '—') + '</span></td>' +
         '<td data-l="Consegna">' + esc(data(p.consegna_prevista)) + (scaduta(p) ? ' <span class="ritardo">· scaduta</span>' : '') + '</td>' +
@@ -468,7 +472,7 @@
     return '<div class="kbox ' + (cls || '') + '"><div class="l">' + esc(l) + '</div><div class="q">' + esc(q) + '</div>' + (d ? '<div class="d">' + esc(d) + '</div>' : '') + '</div>';
   }
 
-  // Vista di Alfonso e Marco: i miei (guida o passi miei) oppure tutti, con passi e workflow.
+  // Vista di Alfonso e Marco: i miei (guida, costruisce, collauda o passi miei) oppure tutti, con passi e workflow.
   function vistaAttuale(){
     let v = null;
     try{ v = sessionStorage.getItem(VISTA_KEY); }catch(_){}
@@ -481,7 +485,7 @@
   function vistaSquadra(){
     const io = nomeUtente(DATI.utente);
     const vista = vistaAttuale();
-    const mio = p => p.guida === io || (p.passi || []).some(s => s.chi === io && !chiuso(s));
+    const mio = p => p.guida === io || p.costruisce === io || p.collauda === io || (p.passi || []).some(s => s.chi === io && !chiuso(s));
     const tutti = DATI.progetti;
     const ps = vista === 'miei' ? tutti.filter(mio) : tutti;
     const attivi = ps.filter(p => p.stato === 'in corso' || p.stato === 'bloccato');
@@ -497,7 +501,7 @@
       '<button aria-pressed="' + (vista === 'tutti') + '" onclick="cambiaVista(\'tutti\')">Tutti</button></div>' +
       '<div class="azioni"><button class="btn-az" type="button" onclick="apriNuovo()">+ Nuovo progetto</button>' +
       '<button class="btn-az ampl" type="button" onclick="apriAggiungi(\'ampliamento\')">+ Ampliamento</button>' +
-      '<button class="btn-az soccorso" type="button" onclick="apriAggiungi(\'pronto soccorso\')">+ Pronto soccorso</button>' + intestazione() + '</div></div>';
+      '<button class="btn-az soccorso" type="button" onclick="apriAggiungi(\'manutenzione\')">+ Manutenzione</button>' + intestazione() + '</div></div>';
     h += '<div class="kpi">' +
       kbox(vista === 'miei' ? 'Miei in corso' : 'Progetti in corso', attivi.filter(p => p.stato === 'in corso').length, '') +
       kbox('Passi da fare miei', passiMiei.length, '', 'in tutti i progetti') +
@@ -546,7 +550,7 @@
     });
     return h + '</div>';
   }
-  // Il bottone apre qui la finestra Pronto soccorso, con progetto e testo presi dal "Link manutenzione"
+  // Il bottone apre qui la finestra Manutenzione, con progetto e testo presi dal "Link manutenzione"
   // (solo i parametri: la pagina non va a nessun indirizzo scritto in Notion). Senza link usa i campi dell'allarme.
   function apriAllarme(i){
     const a = ALLARMI_VISTI[i];
@@ -563,6 +567,14 @@
     const err = w.errori_24h ? ' · <b style="color:var(--danger)">' + w.errori_24h + ' errori in 24 ore</b>' : '';
     return '<div class="wf"><i class="sem ' + esc(w.semaforo) + '"></i><div><div class="n">' + esc(w.nome) + '</div><div class="s">' + esito + err + '</div></div></div>';
   }
+  // In Notion la natura si chiama ancora "pronto soccorso": nel Pannello si legge "manutenzione" (ok di Marco, 14/12).
+  function nomeNatura(n){ return n === 'pronto soccorso' ? 'manutenzione' : n; }
+  // Ruoli del progetto, decisi all'inizio: chi costruisce (riceve gli allarmi) e chi collauda.
+  function rigaRuoli(p, io){
+    if(!p.costruisce && !p.collauda) return '<div class="ruoli vuoti">ruoli da decidere: chi costruisce e chi collauda</div>';
+    const r = (lab, chi) => '<span class="ruolo"><span class="r-lab">' + lab + '</span> ' + (chi ? esc(chi) + (chi === io ? ' (tu)' : '') : '<i>da decidere</i>') + '</span>';
+    return '<div class="ruoli">' + r('🔧 costruisce', p.costruisce) + r('✅ collauda', p.collauda) + '</div>';
+  }
   function schedaProgetto(p, io){
     const passi = p.passi || [];
     const aperti = passi.filter(s => !chiuso(s));
@@ -571,9 +583,9 @@
     let h = '<article class="progetto ' + classe(p.stato) + '"><div class="p-head"><div>' +
       '<h3 class="p-nome">' + esc(p.progetto) + '</h3><div class="tags">' +
       (p.stato ? '<span class="tag stato-' + classe(p.stato) + '">' + esc(p.stato) + '</span>' : '') +
-      (p.natura ? '<span class="tag natura-' + classe(p.natura) + '">' + esc(p.natura) + '</span>' : '') +
+      (p.natura ? '<span class="tag natura-' + classe(nomeNatura(p.natura)) + '">' + esc(nomeNatura(p.natura)) + '</span>' : '') +
       (p.guida ? '<span class="tag">guida ' + esc(p.guida) + (p.guida === io ? ' (tu)' : '') + '</span>' : '') +
-      '</div></div>';
+      '</div>' + rigaRuoli(p, io) + '</div>';
     if(p.consegna_prevista || p.consegna_iniziale){
       h += '<div class="consegna"><div class="eyebrow" style="margin:0 0 4px">Consegna</div><div class="q' + (scaduta(p) ? ' ritardo' : '') + '">' + esc(data(p.consegna_prevista)) + '</div>' +
         (scaduta(p) ? '<div class="d ritardo">scaduta: data da aggiornare</div>' : '') +
@@ -653,13 +665,13 @@
     }));
   }
 
-  // Un workflow del progetto con errori nelle ultime 24 ore: si apre un pronto soccorso in una chat nuova.
+  // Un workflow del progetto con errori nelle ultime 24 ore: si apre una manutenzione in una chat nuova.
   function rigaManutenzione(p, rotti, io){
     const elenco = rotti.map(w => '"' + w.nome + '" (' + w.errori_24h + ' errori in 24 ore, ultima esecuzione ' + oraIt(w.ultima_esecuzione) + ', id ' + w.id + ')').join('; ');
     const i = registra({
       chiave: 'manut|' + p.progetto,
       titolo: 'Manutenzione', dove: 'in una chat nuova', nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande.',
-      testo: 'Pronto soccorso · ' + p.progetto + '\n' +
+      testo: 'Manutenzione · ' + p.progetto + '\n' +
         'Cosa: ' + (rotti.length === 1 ? 'il workflow ' : 'i workflow ') + elenco + '.\n' +
         'Chi lo guida: ' + io + '\n' +
         'Entro quando: da stimare\n' +
@@ -793,14 +805,14 @@
     }
   }
 
-  // ---------- ampliamento e pronto soccorso di un progetto esistente ----------
+  // ---------- ampliamento e manutenzione di un progetto esistente ----------
   // Non scrive in Notion: prepara il messaggio per una chat nuova. La chat fa il Desk senza domande
   // (titolo, sezione Desk o Manutenzione, riga in "Passi e date"); la Scaletta poi aggiorna Notion.
   const TIPI_AGGIUNGI = {
     'ampliamento': { titolo: 'Ampliamento', sezione: 'Desk',
       sub: 'Una funzione nuova per un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Desk.',
       cosa: 'Cosa va aggiunto', aiuto: 'Scrivilo come lo diresti a voce: cosa deve fare in più e per chi.' },
-    'pronto soccorso': { titolo: 'Pronto soccorso', sezione: 'Manutenzione',
+    'manutenzione': { titolo: 'Manutenzione', sezione: 'Manutenzione',
       sub: 'Qualcosa si è rotto o non va in un progetto che c\'è già. Ti do il messaggio da incollare in una chat nuova di Claude: la chat va nella sezione Manutenzione.',
       cosa: 'Cosa non va', aiuto: 'Puoi incollare qui anche l\'allarme arrivato su Telegram.' }
   };
@@ -841,7 +853,7 @@
     if(!progetto){ err.textContent = 'Scegli il progetto.'; return; }
     if(cosa.length < 10){ err.textContent = 'Scrivi cosa va fatto: almeno una frase.'; return; }
     document.getElementById('finAggiungi').close();
-    const soccorso = tipoAggiungi === 'pronto soccorso';
+    const soccorso = tipoAggiungi === 'manutenzione';
     apriAzione(registra({
       titolo: t.titolo + ' · ' + progetto, dove: 'in una chat nuova',
       nota: 'Il messaggio dice già progetto, cosa e chi guida: Claude parte senza farti domande, mette la chat in ' + t.sezione + ' e aggiunge il passo alla scaletta.',
@@ -854,7 +866,7 @@
   }
 
   // ---------- apertura da link (bottone "Apri manutenzione" degli allarmi Telegram) ----------
-  // ?manutenzione=<progetto>&cosa=<testo>: dopo il login si apre da sola la finestra Pronto soccorso gia' compilata.
+  // ?manutenzione=<progetto>&cosa=<testo>: dopo il login si apre da sola la finestra Manutenzione gia' compilata.
   // I testi del link vanno solo in value, mai nella pagina come HTML.
   const DA_LINK = (() => {
     const q = new URLSearchParams(location.search);
@@ -876,10 +888,10 @@
     if(document.getElementById('finestra').open || document.getElementById('finNuovo').open) return;
     compilaManutenzione(DA_LINK.progetto, DA_LINK.cosa);
   }
-  // Apre la finestra Pronto soccorso gia' compilata: progetto dall'elenco, cosa, guida del progetto, entro oggi.
+  // Apre la finestra Manutenzione gia' compilata: progetto dall'elenco, cosa, guida del progetto, entro oggi.
   function compilaManutenzione(progettoRicevuto, cosaRicevuta){
     const nome = String(progettoRicevuto || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-    apriAggiungi('pronto soccorso');
+    apriAggiungi('manutenzione');
     const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
     const sel = document.getElementById('aProgetto');
     const opz = [...sel.options].find(o => o.value && norm(o.value) === norm(nome));
