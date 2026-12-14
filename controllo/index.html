@@ -401,6 +401,7 @@
       if(!res.ok) throw new Error((d && (d.errore || d.message)) ? (d.errore || d.message) : 'risposta ' + res.status);
       if(!d || !Array.isArray(d.progetti)) throw new Error('risposta senza i dati attesi');
       DATI = d;
+      applicaRuoliSalvati();
       caricatoAlle = Date.now();
       mostraContenuto();
       disegna();
@@ -596,6 +597,17 @@
   }
   // ---------- ruoli: si scrivono in Notion con il workflow "Pannello di Controllo - Ruoli" ----------
   let ruoliId = null;
+  // ruoli appena salvati: per un minuto valgono loro, anche se una lettura di Notion arriva ancora con quelli vecchi
+  const ruoliSalvati = {};
+  function applicaRuoliSalvati(){
+    const ora = Date.now();
+    Object.keys(ruoliSalvati).forEach(id => {
+      const r = ruoliSalvati[id];
+      if(r.fino < ora){ delete ruoliSalvati[id]; return; }
+      const p = (DATI.progetti || []).find(x => x.id === id);
+      if(p){ p.costruisce = r.costruisce; p.collauda = r.collauda; }
+    });
+  }
   function apriRuoli(id){
     const p = (DATI.progetti || []).find(x => x.id === id);
     if(!p) return;
@@ -617,7 +629,7 @@
       try{ d = await res.json(); }catch(_){ d = null; }
       if(res.status === 401 || res.status === 403) return { ok: false, errore: 'Accesso scaduto: esci e rientra.' };
       if(!res.ok || !d || !d.ok) return { ok: false, errore: (d && d.errore) ? d.errore : 'Non è andato: risposta ' + res.status + '. Riprova tra poco.' };
-      return { ok: true };
+      return { ok: true, costruisce: d.costruisce || null, collauda: d.collauda || null };
     }catch(_){
       return { ok: false, errore: 'n8n non raggiungibile: i ruoli non sono stati salvati. Riprova tra poco.' };
     }
@@ -631,7 +643,12 @@
     invioInCorso = false; btn.disabled = false; btn.textContent = 'Salva in Notion';
     if(!r.ok){ err.textContent = r.errore; return; }
     document.getElementById('finRuoli').close();
-    carica();
+    // Notion rende i ruoli nuovi nelle letture qualche secondo dopo: intanto la scheda mostra quelli salvati
+    // (li ha restituiti n8n), e i dati si ricaricano dopo 8 secondi.
+    const p = (DATI.progetti || []).find(x => x.id === ruoliId);
+    if(p){ p.costruisce = r.costruisce; p.collauda = r.collauda; disegna(); }
+    ruoliSalvati[ruoliId] = { costruisce: r.costruisce, collauda: r.collauda, fino: Date.now() + 60 * 1000 };
+    setTimeout(carica, 8000);
   }
   function schedaProgetto(p, io){
     const passi = p.passi || [];
