@@ -361,6 +361,7 @@
       mostraContenuto();
       disegna();
       setStatus(true, 'collegato');
+      apriDaLink();
       return true;
     }catch(err){
       if(mia !== richiesta) return;
@@ -760,6 +761,43 @@
         'Entro quando: ' + (entro ? data(entro) : 'da stimare') +
         (soccorso ? '\nGuarda prima cosa si è rotto (esecuzioni n8n, allarmi) e dimmelo, prima di cambiare qualcosa.' : '')
     }));
+  }
+
+  // ---------- apertura da link (bottone "Apri manutenzione" degli allarmi Telegram) ----------
+  // ?manutenzione=<progetto>&cosa=<testo>: dopo il login si apre da sola la finestra Pronto soccorso gia' compilata.
+  // I testi del link vanno solo in value, mai nella pagina come HTML.
+  const DA_LINK = (() => {
+    const q = new URLSearchParams(location.search);
+    if(!q.has('manutenzione')) return null;
+    return { progetto: (q.get('manutenzione') || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+             cosa: (q.get('cosa') || '').trim() };
+  })();
+  let daLinkFatto = false;
+  function togliParametriLink(){
+    const q = new URLSearchParams(location.search);
+    q.delete('manutenzione'); q.delete('cosa');
+    const resto = q.toString();
+    history.replaceState(null, '', location.pathname + (resto ? '?' + resto : '') + location.hash);
+  }
+  function apriDaLink(){
+    if(!DA_LINK || daLinkFatto) return;
+    daLinkFatto = true;
+    togliParametriLink();
+    if(document.getElementById('finestra').open || document.getElementById('finNuovo').open) return;
+    apriAggiungi('pronto soccorso');
+    const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const sel = document.getElementById('aProgetto');
+    const opz = [...sel.options].find(o => o.value && norm(o.value) === norm(DA_LINK.progetto));
+    let cosa = DA_LINK.cosa;
+    if(opz){
+      sel.value = opz.value;
+      sel.onchange({ target: sel });
+    }else if(DA_LINK.progetto){
+      cosa = 'Progetto "' + DA_LINK.progetto + '" (non trovato nell\'elenco). ' + cosa;
+    }
+    document.getElementById('aCosa').value = cosa.slice(0, 300);
+    document.getElementById('aData').value = oggiRoma();
+    (opz ? document.getElementById('aCosa') : sel).focus();
   }
 
   if(sessionStorage.getItem(AUTH_KEY)){ carica(); } else { mostraAccesso(); }
