@@ -85,6 +85,15 @@
   .piccolo{font-size:13px;color:var(--muted);}
   .persona{font-weight:700;}
   .btn-li{display:inline-block;margin-top:8px;font-size:14px;font-weight:700;color:#fff;background:#0A66C2;border-radius:99px;padding:8px 16px;text-decoration:none;}
+  .azioni-persona{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px;}
+  .azioni-persona .btn-li{margin-top:0;}
+  .btn-dossier{font-family:var(--font);font-size:14px;font-weight:700;color:var(--yb-navy);background:var(--accent);border:none;border-radius:99px;padding:8px 16px;cursor:pointer;}
+  .btn-dossier:disabled{opacity:.5;cursor:default;}
+  .dossier-box{border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:14px;padding:16px;margin-top:12px;}
+  .dossier-box .spiega{font-size:14px;margin:0 0 14px;}
+  .dossier-box .ricorda{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:14px;}
+  .dossier-box .errore{color:var(--danger);font-size:14px;font-weight:600;margin:0 0 12px;}
+  .dossier-fatto{font-size:14px;font-weight:600;color:var(--accent);margin-top:10px !important;}
   .avviso-cliente{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px;}
 
   .testo{background:var(--field);border:1px solid var(--border);border-radius:12px;padding:12px 14px;white-space:pre-wrap;line-height:1.5;font-size:15px;}
@@ -173,13 +182,20 @@
   // Workflow n8n "Paleari bot - Scheda": due webhook con la stessa credenziale Basic Auth.
   const URL_PROPOSTE = N8N_BASE + "/webhook/paleari-proposte";
   const URL_DECISIONE = N8N_BASE + "/webhook/paleari-decisione";
+  // Workflow n8n "YoPie - Dossier": lo stesso indirizzo della scheda 07 dell'hub.
+  const URL_YOPIE = N8N_BASE + "/webhook/yopie";
   const AUTH_KEY = 'yobee_paleari_auth';
+  // Stesse chiavi dell'hub: email e codice già salvati lì si ritrovano qui. Il codice YoPie NON sta in questa pagina.
+  const LS_EMAIL = 'yobee_email';
+  const LS_YOPIE_CODICE = 'yobee_yopie_codice';
+  const LS_DOSSIER = 'yobee_paleari_dossier_chiesti';
   const FUSO = 'Europe/Rome';
   const MOTIVI = ["persona sbagliata", "azienda non adatta", "messaggio da rifare", "altro"];
 
   let DATI = null;            // ultima risposta di paleari-proposte
   const aperti = {};          // id della proposta -> true se il riquadro "perché scarti?" è aperto
   let occupato = false;
+  const moduli = {};          // id della proposta -> dati del riquadro "fai partire il dossier" aperto
 
   // ---------- utilità ----------
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -362,7 +378,10 @@
 
     h += '<div class="blocco"><h3>A chi scrivere</h3><p><span class="persona">' + esc(p.dm_nome) + '</span>' +
       (p.dm_ruolo ? ' — ' + esc(p.dm_ruolo) : '') + '</p>' +
-      (li ? '<a class="btn-li" href="' + esc(li) + '" target="_blank" rel="noopener">Apri il profilo LinkedIn</a>' : '') + '</div>';
+      '<div class="azioni-persona">' +
+      (li ? '<a class="btn-li" href="' + esc(li) + '" target="_blank" rel="noopener">Apri il profilo LinkedIn</a>' : '') +
+      (puoDossier(p) && !moduli[id] ? '<button class="btn-dossier" type="button" onclick="apriDossier(' + id + ')">' + (dossierChiesto(id) ? 'Chiedi di nuovo il dossier' : 'Fai partire il dossier') + '</button>' : '') +
+      '</div>' + (puoDossier(p) ? riquadroDossier(p, id) : '') + '</div>';
 
     h += '<div class="blocco"><h3>Cosa proporre</h3><p><b>' + esc(p.servizio) + '</b></p>' +
       (p.motivo ? '<p class="piccolo">' + esc(p.motivo) + '</p>' : '') + '</div>';
@@ -431,6 +450,92 @@
     btn.textContent = ok ? 'Copiato ✓' : 'Selezionato: premi Cmd+C';
     btn.classList.toggle('fatto', ok);
     setTimeout(() => { btn.textContent = 'Copia'; btn.classList.remove('fatto'); }, 2500);
+  }
+
+  // ---------- dossier YoPie ----------
+  // Solo le proposte del lunedì di questa settimana: quelle nate da un dossier ce l'hanno già.
+  function puoDossier(p){ return p.origine !== 'dossier' && !!p.settimana && p.settimana === DATI.settimana_corrente; }
+  function leggiLS(k){ try{ return localStorage.getItem(k) || ''; }catch(_){ return ''; } }
+  function dossierChiesti(){ try{ return JSON.parse(localStorage.getItem(LS_DOSSIER)) || {}; }catch(_){ return {}; } }
+  function dossierChiesto(id){ return dossierChiesti()[id] || null; }
+  function segnaDossier(id, email){
+    const tutti = dossierChiesti(); tutti[id] = { il: new Date().toISOString(), email };
+    try{ localStorage.setItem(LS_DOSSIER, JSON.stringify(tutti)); }catch(_){}
+  }
+  function apriDossier(id){
+    const codice = leggiLS(LS_YOPIE_CODICE);
+    moduli[id] = { sito: '', email: leggiLS(LS_EMAIL), codice, ricorda: !!codice, errore: '', invio: false };
+    disegna();
+    const el = document.getElementById('d-sito-' + id); if(el) el.focus();
+  }
+  function chiudiDossier(id){ delete moduli[id]; disegna(); }
+  function campoDossier(id, nome, valore){ if(moduli[id]) moduli[id][nome] = valore; }
+
+  function riquadroDossier(p, id){
+    const m = moduli[id];
+    if(!m){
+      const d = dossierChiesto(id);
+      return d ? '<p class="dossier-fatto">Dossier chiesto il ' + esc(giorno(d.il)) + ': arriva per email a ' + esc(d.email) + '.</p>' : '';
+    }
+    const dis = m.invio ? ' disabled' : '';
+    const campo = (nome, etichetta, tipo, segnaposto) =>
+      '<div class="campo"><label for="d-' + nome + '-' + id + '">' + etichetta + '</label><input id="d-' + nome + '-' + id + '" type="' + tipo + '" value="' + esc(m[nome]) +
+      '" placeholder="' + segnaposto + '" autocomplete="off" autocapitalize="none" spellcheck="false"' + dis + ' oninput="campoDossier(' + id + ', \'' + nome + '\', this.value)"></div>';
+    return '<form class="dossier-box" novalidate onsubmit="inviaDossier(event, ' + id + ')">' +
+      '<p class="spiega">Dossier YoPie su <b>' + esc(p.dm_nome) + '</b>, ' + esc(p.azienda) + '. Ti arriva per email, di solito in un quarto d\'ora.</p>' +
+      campo('sito', 'Sito dell\'azienda', 'text', 'www.azienda.it') +
+      campo('email', 'La tua email @yobee.it', 'email', 'nome@yobee.it') +
+      campo('codice', 'Codice YoPie', 'password', '') +
+      '<label class="ricorda"><input type="checkbox"' + (m.ricorda ? ' checked' : '') + dis + ' onchange="campoDossier(' + id + ', \'ricorda\', this.checked)"> Ricorda il codice su questo computer</label>' +
+      (m.errore ? '<p class="errore" role="alert">' + esc(m.errore) + '</p>' : '') +
+      '<div class="bottoni"><button class="b si" type="submit"' + dis + '>' + (m.invio ? 'Invio in corso…' : 'Avvia il dossier') + '</button>' +
+      '<button class="b leggero" type="button"' + dis + ' onclick="chiudiDossier(' + id + ')">Lascia stare</button></div></form>';
+  }
+
+  async function inviaDossier(e, id){
+    e.preventDefault();
+    const m = moduli[id];
+    const p = DATI && DATI.proposte.find(x => Number(x.id) === id);
+    if(!m || !p || m.invio) return;
+    const sito = m.sito.trim(), email = m.email.trim().toLowerCase(), codice = m.codice.trim();
+    const errore = testo => { m.invio = false; m.errore = testo; disegna(); };
+    if(!/^(https?:\/\/)?[^\s\/.]+(\.[^\s\/.]+)+(\/\S*)?$/i.test(sito)) return errore('Scrivi il sito dell\'azienda, per esempio www.azienda.it.');
+    if(!/^[^@\s,;<>]+@yobee\.it$/.test(email)) return errore('Serve la tua email @yobee.it: il dossier arriva lì.');
+    if(!codice) return errore('Scrivi il codice YoPie: è lo stesso della scheda 07.');
+    m.errore = ''; m.invio = true; disegna();
+    const controllo = new AbortController();
+    const timer = setTimeout(() => controllo.abort(), 30000);
+    try{
+      const res = await fetch(URL_YOPIE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-YoPie-Codice': codice },
+        body: JSON.stringify({ azienda: p.azienda || '', sito, email, referente_nome: p.dm_nome || '', referente_ruolo: p.dm_ruolo || '', linkedin_testo: '' }),
+        signal: controllo.signal
+      });
+      let data = null;
+      try{ data = await res.json(); }catch(_){ data = null; }
+      if(res.status === 401 || res.status === 403){
+        try{ localStorage.removeItem(LS_YOPIE_CODICE); }catch(_){}
+        m.codice = '';
+        return errore('Il codice YoPie non è giusto: ricontrollalo.');
+      }
+      if(!res.ok || (data && data.errore)){
+        const dettagli = data && Array.isArray(data.dettagli) && data.dettagli.length ? ': ' + data.dettagli.join(', ') : '';
+        return errore(data && data.errore ? data.errore + dettagli + '.' : 'YoPie ha risposto con un errore (' + res.status + '). Riprova tra poco.');
+      }
+      try{
+        localStorage.setItem(LS_EMAIL, email);
+        if(m.ricorda) localStorage.setItem(LS_YOPIE_CODICE, codice); else localStorage.removeItem(LS_YOPIE_CODICE);
+      }catch(_){}
+      segnaDossier(id, email);
+      delete moduli[id];
+      disegna();
+      avviso('Dossier partito per ' + p.azienda + ': arriva per email a ' + email + '.', 'ok');
+    }catch(err){
+      errore(err.name === 'AbortError'
+        ? 'YoPie non ha risposto in tempo, ma il dossier potrebbe essere partito: controlla la posta tra un quarto d\'ora prima di riprovare.'
+        : 'Non riesco a raggiungere YoPie. Riprova tra poco.');
+    }finally{ clearTimeout(timer); }
   }
 
   // ---------- decisioni ----------
