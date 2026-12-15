@@ -573,27 +573,28 @@
     });
     return h + '</div>';
   }
-  // Manutenzioni sui miei progetti fatte da un altro (richiesta di Alfonso, 15/12): passi con natura
-  // "manutenzione" non chiusi, in progetti dove costruisco, collaudo o guido, con "Chi" diverso da me.
+  // Lavori di un altro sui progetti che gestisco io (richiesta di Alfonso, 15/12): passi con natura
+  // "manutenzione" o "ampliamento" non chiusi, nei progetti dove costruisco io (o guido, se Costruisce
+  // è vuoto), con "Chi" diverso da me. I progetti che collaudo soltanto non contano: si vedono nella vista dell'altro.
   // Le nuove hanno il pallino finché non premo "Segna come viste" (memoria nel browser).
   let MANUT_VISTE = [];
   function chiaveManut(m){ return (m.id_progetto || m.nome_progetto || '') + '|' + (m.passo || ''); }
   function manutViste(){ try{ return JSON.parse(localStorage.getItem('pannello-manut-viste-' + DATI.utente) || '[]'); }catch(_){ return []; } }
   function riquadroManutenzioni(io){
-    const mioProg = p => p.guida === io || p.costruisce === io || p.collauda === io;
+    const mioProg = p => p.costruisce ? p.costruisce === io : p.guida === io;
     MANUT_VISTE = (DATI.progetti || []).filter(mioProg).flatMap(p => (p.passi || [])
-      .filter(s => nomeNatura(s.natura) === 'manutenzione' && !chiuso(s) && s.chi && s.chi !== io)
+      .filter(s => (nomeNatura(s.natura) === 'manutenzione' || s.natura === 'ampliamento') && !chiuso(s) && s.chi && s.chi !== io)
       .map(s => Object.assign({}, s, { nome_progetto: p.progetto, id_progetto: p.id })));
     if(!MANUT_VISTE.length) return '';
     const viste = manutViste();
     const nuove = MANUT_VISTE.filter(m => viste.indexOf(chiaveManut(m)) < 0).length;
-    let h = '<div class="manut"><div class="ctit-row"><h2 class="ctit">Manutenzioni sui tuoi progetti (' + MANUT_VISTE.length + ')' +
+    let h = '<div class="manut"><div class="ctit-row"><h2 class="ctit">Altri al lavoro sui tuoi progetti (' + MANUT_VISTE.length + ')' +
       (nuove ? '<span class="pallino">' + nuove + (nuove === 1 ? ' nuova' : ' nuove') + '</span>' : '') + '</h2>' +
       (nuove ? '<button class="btn-ruoli" type="button" onclick="segnaManutViste()">Segna come viste</button>' : '') + '</div>';
     MANUT_VISTE.forEach(m => {
       const nuova = viste.indexOf(chiaveManut(m)) < 0;
       h += '<div class="riga"><div class="n">' + esc(m.nome_progetto) + ': ' + esc(m.passo) + (nuova ? '<span class="pallino">nuova</span>' : '') + '</div>' +
-        '<div class="s">la fa ' + esc(m.chi) + ' · ' + esc(m.stato || '—') + ' · chiusura ' + esc(data(m.chiusura_prevista)) + '</div>' +
+        '<div class="s">' + esc(nomeNatura(m.natura)) + ' · la fa ' + esc(m.chi) + ' · ' + esc(m.stato || '—') + ' · chiusura ' + esc(data(m.chiusura_prevista)) + '</div>' +
         (m.note ? '<div class="s">' + esc(m.note) + '</div>' : '') + '</div>';
     });
     return h + '</div>';
