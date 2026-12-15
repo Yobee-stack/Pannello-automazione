@@ -173,6 +173,11 @@
   .allarme .n{font-weight:700;overflow-wrap:anywhere;}
   .allarme .s{font-size:13.5px;color:var(--soft);margin-top:3px;overflow-wrap:anywhere;}
   @media (max-width:600px){ .allarme{flex-direction:column;} }
+  .manut{border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 8%,transparent);border-radius:16px;padding:14px 16px;margin-bottom:18px;}
+  .manut .ctit-row{margin-bottom:6px;} .manut .ctit{margin:0;}
+  .manut .riga{padding:9px 0;border-top:1px solid var(--border);} .manut .riga:first-of-type{border-top:none;}
+  .manut .n{font-weight:700;overflow-wrap:anywhere;} .manut .s{font-size:13.5px;color:var(--soft);margin-top:3px;overflow-wrap:anywhere;}
+  .pallino{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--warn);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle;}
   .errbox{border:1px solid var(--danger);color:var(--danger);border-radius:16px;padding:14px 16px;background:color-mix(in srgb,var(--danger) 8%,transparent);font-size:14px;margin-bottom:18px;}
   footer{font-size:12px;color:var(--muted);border-top:1px solid var(--border);padding-top:14px;margin-top:30px;}
 
@@ -526,6 +531,7 @@
       kbox('Workflow con errori', rossi.length, rossi.length ? 'rosso' : '', 'nelle ultime 24 ore') + '</div>';
 
     h += riquadroAllarmi(io, vista);
+    h += riquadroManutenzioni(io);
 
     if(rossi.length){
       h += '<div class="avvisi"><strong>Workflow con errori nelle ultime 24 ore:</strong> ' +
@@ -566,6 +572,37 @@
         '<button class="btn-az soccorso" type="button" onclick="apriAllarme(' + i + ')">🛠 Apri manutenzione</button></div>';
     });
     return h + '</div>';
+  }
+  // Manutenzioni sui miei progetti fatte da un altro (richiesta di Alfonso, 15/12): passi con natura
+  // "manutenzione" non chiusi, in progetti dove costruisco, collaudo o guido, con "Chi" diverso da me.
+  // Le nuove hanno il pallino finché non premo "Segna come viste" (memoria nel browser).
+  let MANUT_VISTE = [];
+  function chiaveManut(m){ return (m.id_progetto || m.nome_progetto || '') + '|' + (m.passo || ''); }
+  function manutViste(){ try{ return JSON.parse(localStorage.getItem('pannello-manut-viste-' + DATI.utente) || '[]'); }catch(_){ return []; } }
+  function riquadroManutenzioni(io){
+    const mioProg = p => p.guida === io || p.costruisce === io || p.collauda === io;
+    MANUT_VISTE = (DATI.progetti || []).filter(mioProg).flatMap(p => (p.passi || [])
+      .filter(s => nomeNatura(s.natura) === 'manutenzione' && !chiuso(s) && s.chi && s.chi !== io)
+      .map(s => Object.assign({}, s, { nome_progetto: p.progetto, id_progetto: p.id })));
+    if(!MANUT_VISTE.length) return '';
+    const viste = manutViste();
+    const nuove = MANUT_VISTE.filter(m => viste.indexOf(chiaveManut(m)) < 0).length;
+    let h = '<div class="manut"><div class="ctit-row"><h2 class="ctit">Manutenzioni sui tuoi progetti (' + MANUT_VISTE.length + ')' +
+      (nuove ? '<span class="pallino">' + nuove + (nuove === 1 ? ' nuova' : ' nuove') + '</span>' : '') + '</h2>' +
+      (nuove ? '<button class="btn-ruoli" type="button" onclick="segnaManutViste()">Segna come viste</button>' : '') + '</div>';
+    MANUT_VISTE.forEach(m => {
+      const nuova = viste.indexOf(chiaveManut(m)) < 0;
+      h += '<div class="riga"><div class="n">' + esc(m.nome_progetto) + ': ' + esc(m.passo) + (nuova ? '<span class="pallino">nuova</span>' : '') + '</div>' +
+        '<div class="s">la fa ' + esc(m.chi) + ' · ' + esc(m.stato || '—') + ' · chiusura ' + esc(data(m.chiusura_prevista)) + '</div>' +
+        (m.note ? '<div class="s">' + esc(m.note) + '</div>' : '') + '</div>';
+    });
+    return h + '</div>';
+  }
+  function segnaManutViste(){
+    const viste = manutViste();
+    MANUT_VISTE.forEach(m => { const k = chiaveManut(m); if(viste.indexOf(k) < 0) viste.push(k); });
+    try{ localStorage.setItem('pannello-manut-viste-' + DATI.utente, JSON.stringify(viste.slice(-200))); }catch(_){}
+    disegna();
   }
   // Il bottone apre qui la finestra Manutenzione, con progetto e testo presi dal "Link manutenzione"
   // (solo i parametri: la pagina non va a nessun indirizzo scritto in Notion). Senza link usa i campi dell'allarme.
